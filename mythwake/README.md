@@ -62,16 +62,28 @@ and braver reason.
 
 ## The backstory UI
 
-[`ui/backstory/index.html`](ui/backstory/index.html) — a scroll-driven cinematic telling of
-the backstory, and the visual-language prototype for the in-game codex.
+[`ui/backstory/index.html`](ui/backstory/index.html) — the backstory as a **sequence of
+ten animated shots**, not an essay. Everything is drawn on one canvas; each shot gets six
+words or fewer.
 
-Ten acts, each graded to the weather register it describes: the page has no fixed accent
-colour, it takes the colour of the sky it's currently talking about. Gold appears exactly
-twice — the One Shore, and the nine seconds in Halloway. Two interactive beats you have to
-commit yourself: **you tear the page out**, and **you open the window** on a real nine-second
-clock.
+| # | What you see | Words |
+| --- | --- | --- |
+| 1 | One landmass, one sun, breathing | *There was one land.* |
+| 2 | Nine marks tally up; a page fills with writing | *Nine kept the story.* |
+| 3 | **You drag. The page tears.** | *One tore out the ending.* |
+| 4 | The land cracks into nine drifting plates | *The world became versions.* |
+| 5 | Nine panels, nine live weathers | *Each remembers a different sky.* |
+| 6 | Nine wave-shapes slide together — identical | *The same story, nine times.* |
+| 7 | Survey grid sweeps, colour drains, weather dies | *An empire found the cure.* |
+| 8 | **Flat grey. A bird falls. You open the window — nine seconds of gold.** | *9* |
+| 9 | Nine hands reach for one page; each touch floods the screen and blacks out the rest | *Whoever writes it erases the rest.* |
+| 10 | The page bursts into a hundred lights, scattered across all nine | *So he gave it away.* |
 
-Self-contained, no external requests, 60fps with adaptive quality scaling.
+It plays on its own with a transport bar (play/pause, chapter scrub, arrow keys, space).
+The page has no fixed accent — it takes the colour of the weather register it's currently
+showing. Gold appears exactly twice: the One Shore, and the nine seconds in Halloway.
+
+Self-contained, no external requests, 60fps verified per shot.
 Run `ui/check-security.sh` before shipping any change to it.
 
 ## Status

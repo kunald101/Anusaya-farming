@@ -2,1152 +2,900 @@
 
 <style>
 /* ============================================================
-   MYTHWAKE — Backstory UI
-   Single authored document. No external requests, no remote
-   assets, no dynamic HTML. See SECURITY.md in the repo root.
+   MYTHWAKE — backstory, told as a sequence of shots.
+   Everything visual is drawn on one canvas. Words are rationed.
+   No external requests, no markup built from strings. SECURITY.md.
    ============================================================ */
 
-/* ---------- tokens ---------- */
 :root {
   color-scheme: dark;
+  --ground: #08090B;
+  --ink:    #E4E0D6;
+  --dim:    #7C807E;
+  --faint:  #3A3E3F;
 
-  /* grounds — near-black with a blue-green bias: a night sky, not a void */
-  --ground:      #0A0C0D;
-  --ground-lift: #101315;
-  --ink:         #D8D4CB;   /* warm bone, never pure white */
-  --ink-dim:     #7E827F;
-  --ink-faint:   #4A4E4D;
-  --rule:        rgba(216,212,203,.13);
-
-  /* the five weathers. the page's accent IS the current register. */
   --myth:     #C89B4A;
   --held:     #B2402F;
   --running:  #8A7FB5;
   --grieving: #4E8580;
   --flat:     #7C8184;
+  --acc: var(--myth);
 
-  /* live accent — written by JS as the reel advances */
-  --acc:      var(--flat);
-  --acc-weak: rgba(124,129,132,.20);
+  --told:  "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --filed: ui-monospace, "SF Mono", SFMono-Regular, "Roboto Mono", "IBM Plex Mono", Menlo, Consolas, monospace;
 
-  --font-told:  "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", "URW Palladio L", Georgia, serif;
-  --font-filed: ui-monospace, "SF Mono", SFMono-Regular, "Roboto Mono", "IBM Plex Mono", Menlo, Consolas, monospace;
-
-  --bar: 2.6vh;              /* letterbox */
-  --gut: clamp(1.25rem, 5vw, 6rem);
-  --measure: 34ch;
-
-  --ease: cubic-bezier(.22,.61,.36,1);
-  --grade: 900ms var(--ease);
+  --bar: 3.2vh;
 }
 
-/* light = the Concordat's archive copy: cold institutional paper, not warm cream */
-@media (prefers-color-scheme: light) {
-  :root {
-    color-scheme: light;
-    --ground:      #D7D6CF;
-    --ground-lift: #CFCEC6;
-    --ink:         #191B1A;
-    --ink-dim:     #5C5F5C;
-    --ink-faint:   #9A9C97;
-    --rule:        rgba(25,27,26,.16);
-    --myth:     #8A661F;
-    --held:     #8C2E1F;
-    --running:  #5B4E86;
-    --grieving: #2F5F5B;
-    --flat:     #5A5F61;
-    --acc-weak: rgba(90,95,97,.18);
-  }
-}
-:root[data-theme="light"] {
-  color-scheme: light;
-  --ground:      #D7D6CF;
-  --ground-lift: #CFCEC6;
-  --ink:         #191B1A;
-  --ink-dim:     #5C5F5C;
-  --ink-faint:   #9A9C97;
-  --rule:        rgba(25,27,26,.16);
-  --myth:     #8A661F;
-  --held:     #8C2E1F;
-  --running:  #5B4E86;
-  --grieving: #2F5F5B;
-  --flat:     #5A5F61;
-  --acc-weak: rgba(90,95,97,.18);
-}
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --ground:      #0A0C0D;
-  --ground-lift: #101315;
-  --ink:         #D8D4CB;
-  --ink-dim:     #7E827F;
-  --ink-faint:   #4A4E4D;
-  --rule:        rgba(216,212,203,.13);
-  --myth:     #C89B4A;
-  --held:     #B2402F;
-  --running:  #8A7FB5;
-  --grieving: #4E8580;
-  --flat:     #7C8184;
-  --acc-weak: rgba(124,129,132,.20);
-}
-
-/* ---------- base ---------- */
 * { box-sizing: border-box; }
 
+html, body { height: 100%; }
 body {
-  margin: 0;
-  background: var(--ground);
-  color: var(--ink);
-  font-family: var(--font-told);
-  font-size: 17px;
-  line-height: 1.62;
+  margin: 0; background: var(--ground); color: var(--ink);
+  font-family: var(--told); overflow: hidden;
   -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
-  overflow-x: hidden;
-  transition: background var(--grade), color var(--grade);
+  user-select: none; -webkit-user-select: none;
 }
 
-::selection { background: var(--acc); color: var(--ground); }
+/* ---------- stage ---------- */
+#stage { position: fixed; inset: 0; z-index: 1; touch-action: none; cursor: default; }
+#stage.is-grab { cursor: grab; }
+#stage.is-grabbing { cursor: grabbing; }
 
-:where(a, button, [tabindex]):focus-visible {
-  outline: 2px solid var(--acc);
-  outline-offset: 4px;
-}
-
-/* ---------- fixed chrome: sky, grain, letterbox, rail ---------- */
-/* Two stacked sky layers, cross-faded on opacity.
-   Transitioning `background` on a full-viewport gradient repaints the entire
-   screen every frame for the whole 900ms — measured as a dropped frame on every
-   register change. Opacity runs on the compositor and is free. */
-:root { --sky-op: .85; }
-@media (prefers-color-scheme: light) { :root { --sky-op: .45; } }
-:root[data-theme="light"] { --sky-op: .45; }
-:root[data-theme="dark"]  { --sky-op: .85; }
-
-.mw-sky {
-  position: fixed; inset: 0; z-index: 0; pointer-events: none;
-  opacity: 0; will-change: opacity;
-  transition: opacity var(--grade);
-}
-.mw-sky.is-on { opacity: var(--sky-op); }
-.mw-particles { position: fixed; inset: 0; z-index: 1; pointer-events: none; }
-
-/* Film grain. Deliberately STATIC.
-   An animated full-screen mix-blend-mode layer forces Chromium to re-composite
-   and re-blend the entire viewport every frame — measured at a flat 2x frame
-   cost (33.3ms vs 16.7ms) regardless of layer size or DPR. Static overlay grain
-   is free and looks the same in stills; the shimmer is not worth halving the
-   frame rate on a page whose whole job is smooth motion. */
-.mw-grain {
+/* no mix-blend-mode — see the grain generator in the script for why */
+#grain {
   position: fixed; inset: 0; z-index: 3; pointer-events: none;
-  opacity: .055; mix-blend-mode: overlay;
-  background-image: var(--grain);
+  opacity: .28; background-image: var(--grainimg);
 }
 
-.mw-bar {
-  position: fixed; left: 0; right: 0; height: var(--bar); z-index: 40;
+.bar {
+  position: fixed; left: 0; right: 0; height: var(--bar); z-index: 6;
   background: var(--ground); pointer-events: none;
-  transition: background var(--grade);
 }
-.mw-bar--top { top: 0; border-bottom: 1px solid var(--rule); }
-.mw-bar--bot { bottom: 0; border-top: 1px solid var(--rule); }
+.bar--t { top: 0; }
+.bar--b { bottom: 0; }
 
-/* barometer rail — the live register readout */
-.mw-rail {
-  position: fixed; right: 0; top: var(--bar); bottom: var(--bar);
-  width: clamp(44px, 5vw, 68px); z-index: 30;
-  display: flex; flex-direction: column; align-items: center;
-  justify-content: space-between; padding: 1.25rem 0;
-  border-left: 1px solid var(--rule); pointer-events: none;
+/* ---------- words ---------- */
+#slate {
+  position: fixed; left: clamp(1.1rem, 4vw, 3.4rem); top: calc(var(--bar) + 1.6rem); z-index: 5;
+  font-family: var(--filed); font-size: 10px; letter-spacing: .34em; text-transform: uppercase;
+  color: var(--dim); pointer-events: none; display: flex; gap: 1.1rem;
 }
-.mw-rail__reg {
-  font-family: var(--font-filed); font-size: 9px; letter-spacing: .32em;
-  text-transform: uppercase; color: var(--acc);
-  writing-mode: vertical-rl; text-orientation: mixed;
-  transition: color var(--grade);
-}
-.mw-rail__track {
-  flex: 1; width: 1px; margin: 1.25rem 0;
-  background: var(--rule); position: relative; overflow: hidden;
-}
-.mw-rail__fill {
-  position: absolute; inset: 0; background: var(--acc);
-  transform: scaleY(0); transform-origin: top;
-  transition: background var(--grade);
-}
-.mw-rail__n {
-  font-family: var(--font-filed); font-size: 9px; letter-spacing: .2em;
-  color: var(--ink-faint); font-variant-numeric: tabular-nums;
-}
-@media (max-width: 700px) { .mw-rail { display: none; } }
+#slate b { font-weight: 400; color: var(--acc); font-variant-numeric: tabular-nums; transition: color .8s ease; }
 
-/* ---------- reel ---------- */
-.mw-reel { position: relative; z-index: 2; }
+#line {
+  position: fixed; left: 0; right: 0; bottom: calc(var(--bar) + 5.5rem); z-index: 5;
+  text-align: center; padding: 0 6vw; margin: 0; pointer-events: none;
+  font-size: clamp(1.5rem, 4.2vw, 3.4rem); line-height: 1.2; letter-spacing: -.02em;
+  text-wrap: balance;
+}
+#line em { font-style: italic; color: var(--acc); transition: color .8s ease; }
+#line span {
+  display: inline-block; opacity: 0; transform: translate3d(0, .5em, 0);
+  transition: opacity .9s cubic-bezier(.22,.61,.36,1), transform .9s cubic-bezier(.22,.61,.36,1);
+}
+#line.is-on span { opacity: 1; transform: none; }
 
-.mw-act {
-  position: relative;
-  min-height: 100svh;
-  padding: calc(var(--bar) + 8vh) calc(var(--gut) + clamp(44px,5vw,68px)) calc(var(--bar) + 8vh) var(--gut);
-  display: flex; flex-direction: column; justify-content: center;
-  contain: layout style;   /* not `paint` — dense acts on short viewports must not clip */
+/* the one moment with a number instead of a sentence */
+#big {
+  position: fixed; inset: 0; z-index: 5; display: grid; place-items: center;
+  font-family: var(--filed); font-size: clamp(7rem, 30vh, 20rem); line-height: 1;
+  color: var(--acc); font-variant-numeric: tabular-nums; letter-spacing: -.04em;
+  pointer-events: none; opacity: 0; transition: opacity .5s ease;
 }
-@media (max-width: 700px) {
-  .mw-act { padding-right: var(--gut); }
-}
-.mw-act--right { align-items: flex-end; text-align: right; }
-.mw-act--right .mw-body { margin-left: auto; }
+#big.is-on { opacity: 1; }
 
-/* two-column shot: copy holds one half, the set piece holds the other */
-.mw-cols {
-  display: grid; width: 100%;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
-  gap: clamp(2rem, 5vw, 5.5rem); align-items: center;
+/* ---------- prompt for the two interactive shots ---------- */
+#prompt {
+  position: fixed; left: 50%; bottom: calc(var(--bar) + 2rem); transform: translateX(-50%);
+  z-index: 5; font-family: var(--filed); font-size: 10px; letter-spacing: .3em;
+  text-transform: uppercase; color: var(--ink);
+  border: 1px solid var(--acc); background: transparent;
+  padding: .8rem 1.5rem; cursor: pointer; opacity: 0; pointer-events: none;
+  transition: opacity .5s ease, background .3s ease, color .3s ease, border-color .8s ease;
 }
-.mw-cols__a { display: flex; flex-direction: column; align-items: flex-start; }
-.mw-cols__b { display: flex; flex-direction: column; align-items: center; justify-content: center; }
-@media (max-width: 900px) {
-  .mw-cols { grid-template-columns: 1fr; gap: 2.5rem; }
-  .mw-cols__b { align-items: flex-start; }
-}
+#prompt.is-on { opacity: 1; pointer-events: auto; }
+#prompt:hover { background: var(--acc); color: var(--ground); }
+#prompt:focus-visible { outline: 2px solid var(--acc); outline-offset: 4px; }
 
-/* shot slate: the mono voice — what is filed */
-.mw-slate {
-  font-family: var(--font-filed); font-size: 10px; letter-spacing: .34em;
-  text-transform: uppercase; color: var(--ink-dim);
-  display: flex; gap: 1.25rem; align-items: baseline; flex-wrap: wrap;
-  margin-bottom: clamp(1.5rem, 4vh, 3rem);
+/* ---------- transport ---------- */
+#transport {
+  position: fixed; left: 0; right: 0; bottom: 0; height: var(--bar); z-index: 7;
+  display: flex; align-items: center; gap: .9rem;
+  padding: 0 clamp(1.1rem, 4vw, 3.4rem);
 }
-.mw-slate__i { color: var(--acc); transition: color var(--grade); font-variant-numeric: tabular-nums; }
-.mw-slate__r { color: var(--ink-faint); }
+#playpause {
+  appearance: none; background: none; border: 0; padding: 0; cursor: pointer;
+  width: 14px; height: 14px; flex: none; position: relative;
+}
+#playpause::before, #playpause::after {
+  content: ""; position: absolute; background: var(--dim); transition: background .3s;
+}
+#playpause[data-s="play"]::before {
+  left: 1px; top: 0; width: 0; height: 0; background: none;
+  border-left: 11px solid var(--dim); border-top: 7px solid transparent; border-bottom: 7px solid transparent;
+}
+#playpause[data-s="play"]::after { display: none; }
+#playpause[data-s="pause"]::before { left: 1px; top: 0; width: 4px; height: 14px; }
+#playpause[data-s="pause"]::after  { right: 1px; top: 0; width: 4px; height: 14px; }
+#playpause:hover::before, #playpause:hover::after { background: var(--ink); }
+#playpause[data-s="play"]:hover::before { border-left-color: var(--ink); background: none; }
 
-/* the serif voice — what is told */
-.mw-h {
-  font-family: var(--font-told); font-weight: 400;
-  font-size: clamp(2.6rem, 8.5vw, 7.5rem);
-  line-height: .93; letter-spacing: -.028em;
-  margin: 0 0 clamp(1.25rem, 3vh, 2.25rem);
-  text-wrap: balance; max-width: 15ch;
+#chapters { display: flex; gap: 4px; flex: 1; height: 14px; align-items: center; }
+.chap {
+  appearance: none; border: 0; padding: 0; margin: 0; background: none;
+  flex: 1; height: 14px; cursor: pointer; position: relative;
 }
-.mw-h em { font-style: italic; color: var(--acc); transition: color var(--grade); }
+.chap::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 6px; height: 2px;
+  background: var(--faint); transition: background .3s;
+}
+.chap::after {
+  content: ""; position: absolute; left: 0; top: 6px; height: 2px; width: 100%;
+  background: var(--acc); transform: scaleX(var(--p, 0)); transform-origin: left;
+  transition: background .8s ease;
+}
+.chap.is-past::after { transform: scaleX(1); }
+.chap:hover::before { background: var(--dim); }
+.chap:focus-visible { outline: 1px solid var(--acc); outline-offset: 2px; }
 
-.mw-sub {
-  font-family: var(--font-told); font-style: italic;
-  font-size: clamp(1.15rem, 2.4vw, 1.75rem);
-  line-height: 1.4; color: var(--ink-dim);
-  max-width: 30ch; margin: 0 0 clamp(1.5rem,4vh,2.75rem); text-wrap: balance;
-}
-.mw-body { max-width: var(--measure); display: flex; flex-direction: column; gap: 1.1em; }
-.mw-body p { margin: 0; }
-.mw-body strong { font-weight: 600; color: var(--ink); }
-.mw-body .mw-acc { color: var(--acc); font-style: italic; transition: color var(--grade); }
-
-.mw-quote {
-  font-size: clamp(1.35rem, 3.6vw, 2.6rem); line-height: 1.22;
-  font-style: italic; max-width: 22ch; margin: 0;
-  border-left: 1px solid var(--acc); padding-left: 1.25rem;
-  transition: border-color var(--grade);
-}
-.mw-act--right .mw-quote {
-  border-left: 0; border-right: 1px solid var(--acc);
-  padding-left: 0; padding-right: 1.25rem; margin-left: auto;
-}
-.mw-cite {
-  font-family: var(--font-filed); font-size: 10px; letter-spacing: .26em;
-  text-transform: uppercase; color: var(--ink-faint); margin-top: 1.25rem;
+#clock {
+  font-family: var(--filed); font-size: 9px; letter-spacing: .22em; color: var(--faint);
+  font-variant-numeric: tabular-nums; flex: none;
 }
 
-/* reveal on entry — transform+opacity only */
-.mw-in { opacity: 0; transform: translate3d(0, 26px, 0); transition: opacity 1.1s var(--ease), transform 1.1s var(--ease); }
-.mw-act.is-on .mw-in { opacity: 1; transform: none; }
-.mw-act.is-on .mw-in:nth-child(2) { transition-delay: .10s; }
-.mw-act.is-on .mw-in:nth-child(3) { transition-delay: .20s; }
-.mw-act.is-on .mw-in:nth-child(4) { transition-delay: .30s; }
-.mw-act.is-on .mw-in:nth-child(5) { transition-delay: .40s; }
-
-/* ---------- ACT 00 · cold open ---------- */
-.mw-open { justify-content: center; align-items: flex-start; }
-.mw-carve {
-  font-size: clamp(1.4rem, 4.4vw, 3.2rem); line-height: 1.25;
-  font-style: italic; max-width: 20ch; margin: 0 0 3rem;
-}
-.mw-carve span { opacity: 0; transition: opacity 1.5s linear; }
-.mw-carve.is-lit span { opacity: 1; }
-.mw-carve.is-lit span:nth-child(2) { transition-delay: .9s; }
-.mw-carve.is-lit span:nth-child(3) { transition-delay: 1.8s; }
-
-.mw-title {
-  font-family: var(--font-filed); font-weight: 400;
-  font-size: clamp(2.1rem, 11vw, 8rem); letter-spacing: .16em;
-  margin: 0; line-height: 1; color: var(--ink);
-}
-.mw-title span { display: inline-block; opacity: 0; transform: translate3d(0,.35em,0); transition: opacity .9s var(--ease), transform .9s var(--ease); }
-.mw-open.is-on .mw-title span { opacity: 1; transform: none; }
-.mw-scrollcue {
-  font-family: var(--font-filed); font-size: 10px; letter-spacing: .3em;
-  text-transform: uppercase; color: var(--ink-faint); margin-top: 3.5rem;
-  display: flex; align-items: center; gap: .75rem;
-}
-.mw-scrollcue::after {
-  content: ""; width: 34px; height: 1px; background: var(--ink-faint);
-  animation: cue 2.6s var(--ease) infinite;
-}
-@keyframes cue { 0%,100% { transform: scaleX(.3); transform-origin: left; } 50% { transform: scaleX(1); transform-origin: left; } }
-
-/* ---------- ACT 02 · the nine tellers ---------- */
-.mw-nine { display: grid; grid-template-columns: repeat(9, 1fr); gap: clamp(4px,.9vw,12px); max-width: 720px; margin: 2rem 0 0; }
-@media (max-width: 620px) { .mw-nine { grid-template-columns: repeat(3, 1fr); gap: 8px; max-width: 320px; } }
-.mw-teller {
-  appearance: none; border: 1px solid var(--rule); background: transparent;
-  aspect-ratio: 1/2.1; padding: 0; cursor: pointer; position: relative;
-  transition: border-color .45s var(--ease), transform .45s var(--ease), background .45s var(--ease);
-}
-@media (max-width: 620px) { .mw-teller { aspect-ratio: 1/1.5; } }
-.mw-teller::after {
-  content: ""; position: absolute; left: 50%; top: 18%; bottom: 18%; width: 1px;
-  background: var(--ink-faint); transform: translateX(-50%) scaleY(.5);
-  transition: transform .45s var(--ease), background .45s var(--ease);
-}
-.mw-teller:hover { border-color: var(--acc); transform: translateY(-4px); }
-.mw-teller:hover::after { transform: translateX(-50%) scaleY(1); background: var(--acc); }
-.mw-teller.is-sel { border-color: var(--acc); background: var(--acc-weak); }
-.mw-teller.is-sel::after { transform: translateX(-50%) scaleY(1); background: var(--acc); }
-.mw-teller--9 { border-style: dashed; }
-.mw-teller__n {
-  position: absolute; bottom: 6px; left: 0; right: 0; text-align: center;
-  font-family: var(--font-filed); font-size: 9px; color: var(--ink-faint);
-  font-variant-numeric: tabular-nums;
-}
-.mw-tellerout { min-height: 5.5em; margin-top: 2rem; max-width: 40ch; }
-.mw-tellerout__k {
-  font-family: var(--font-filed); font-size: 10px; letter-spacing: .3em;
-  text-transform: uppercase; color: var(--acc); display: block; margin-bottom: .6rem;
-  transition: color var(--grade);
-}
-.mw-tellerout__t { font-size: 1.15rem; line-height: 1.5; margin: 0; color: var(--ink-dim); }
-
-/* ---------- ACT 03 · the tear ---------- */
-.mw-tearstage {
-  position: relative; width: min(420px, 100%, 62vh); aspect-ratio: 3/4;
-  margin: 0 0 1.75rem; touch-action: pan-y; user-select: none; -webkit-user-select: none;
-}
-.mw-leaf {
-  position: absolute; inset: 0;
-  background: linear-gradient(168deg, #E9E4D6 0%, #D6CFBC 58%, #C6BEA9 100%);
-  box-shadow: 0 30px 90px rgba(0,0,0,.55);
-  /* No `will-change` here. Permanently promoting two large clip-pathed,
-     shadowed layers cost a full frame on every scroll past this act. It is
-     applied in JS for the duration of the drag only — which is what the
-     property is actually for. */
-}
-.mw-tearstage.is-dragging .mw-leaf { will-change: transform; }
-/* on paper ground the leaf must still read as a separate object */
-@media (prefers-color-scheme: light) {
-  .mw-leaf { background: linear-gradient(168deg, #FCFAF2 0%, #F1EBDC 58%, #E4DCCB 100%);
-             box-shadow: 0 16px 44px rgba(30,28,22,.30); }
-}
-:root[data-theme="light"] .mw-leaf {
-  background: linear-gradient(168deg, #FCFAF2 0%, #F1EBDC 58%, #E4DCCB 100%);
-  box-shadow: 0 16px 44px rgba(30,28,22,.30);
-}
-.mw-leaf--l { clip-path: polygon(0 0, 52% 0, 47% 9%, 55% 19%, 46% 30%, 54% 41%, 45% 52%, 53% 63%, 46% 74%, 54% 85%, 48% 94%, 52% 100%, 0 100%); }
-.mw-leaf--r { clip-path: polygon(52% 0, 100% 0, 100% 100%, 52% 100%, 48% 94%, 54% 85%, 46% 74%, 53% 63%, 45% 52%, 54% 41%, 46% 30%, 55% 19%, 47% 9%); }
-.mw-leaf__ink {
-  position: absolute; inset: 12% 11%;
-  display: flex; flex-direction: column; gap: 7.5%;
-}
-.mw-leaf__ink i { display: block; height: 2px; background: rgba(28,26,22,.34); border-radius: 1px; }
-.mw-leaf__ink i:nth-child(3n)   { width: 72%; }
-.mw-leaf__ink i:nth-child(4n)   { width: 88%; }
-.mw-leaf__ink i:nth-child(5n)   { width: 54%; }
-.mw-leaf__ink i:last-child      { width: 34%; background: rgba(146,42,28,.5); }
-.mw-tearfx { position: absolute; inset: -20%; pointer-events: none; }
-.mw-tearhint {
-  position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%);
-  font-family: var(--font-filed); font-size: 10px; letter-spacing: .3em;
-  text-transform: uppercase; color: #2A2620; white-space: nowrap;
-  pointer-events: none; transition: opacity .4s var(--ease);
-}
-.mw-tearstage.is-torn .mw-tearhint { opacity: 0; }
-
-.mw-btn {
-  appearance: none; background: transparent; color: var(--ink);
-  border: 1px solid var(--acc); padding: .85rem 1.6rem; cursor: pointer;
-  font-family: var(--font-filed); font-size: 10px; letter-spacing: .28em;
-  text-transform: uppercase; align-self: flex-start;
-  transition: background .4s var(--ease), color .4s var(--ease), border-color var(--grade), opacity .4s;
-}
-.mw-btn:hover:not(:disabled) { background: var(--acc); color: var(--ground); }
-.mw-btn:disabled { opacity: .32; cursor: default; }
-
-.mw-after { max-width: var(--measure); opacity: 0; transform: translate3d(0,18px,0); transition: opacity 1.2s var(--ease), transform 1.2s var(--ease); }
-.mw-after.is-on { opacity: 1; transform: none; }
-
-/* ---------- ACT 04 · the sundering ---------- */
-.mw-shards { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
-
-/* ---------- ACT 05 · the rhyme ---------- */
-.mw-floods { display: grid; gap: 1px; background: var(--rule); border: 1px solid var(--rule); margin-top: 2rem; max-width: 780px; }
-.mw-flood { background: var(--ground); padding: .95rem 1.15rem; display: grid; grid-template-columns: 8.5rem 1fr; gap: 1.25rem; align-items: baseline; transition: background .35s var(--ease); }
-@media (max-width: 640px) { .mw-flood { grid-template-columns: 1fr; gap: .3rem; } }
-.mw-flood:hover { background: var(--ground-lift); }
-.mw-flood__p { font-family: var(--font-filed); font-size: 9.5px; letter-spacing: .22em; text-transform: uppercase; color: var(--acc); transition: color var(--grade); }
-.mw-flood__l { font-size: .98rem; color: var(--ink-dim); font-style: italic; }
-.mw-pin { display: flex; align-items: center; gap: 1.25rem; margin-top: 2.5rem; max-width: 46ch; }
-.mw-pin__g { flex: none; width: 46px; height: 46px; border: 1px solid var(--acc); position: relative; transition: border-color var(--grade); }
-.mw-pin__g::before, .mw-pin__g::after { content: ""; position: absolute; background: var(--acc); transition: background var(--grade); }
-.mw-pin__g::before { left: 22%; right: 22%; top: 46%; height: 1px; }
-.mw-pin__g::after  { top: 22%; bottom: 22%; left: 46%; width: 1px; }
-.mw-pin__t { font-size: .95rem; color: var(--ink-dim); }
-
-/* ---------- ACT 06 · the concordat (the mono voice takes the page) ---------- */
-.mw-ledger { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px,1fr)); gap: 1px; background: var(--rule); border: 1px solid var(--rule); margin-top: 2.25rem; max-width: 780px; }
-.mw-ledger__c { background: var(--ground); padding: 1.15rem 1.25rem; }
-.mw-ledger__k { font-family: var(--font-filed); font-size: 9px; letter-spacing: .26em; text-transform: uppercase; color: var(--ink-faint); display: block; margin-bottom: .5rem; }
-.mw-ledger__v { font-family: var(--font-filed); font-size: 1.5rem; color: var(--ink); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
-.mw-ledger__v small { font-size: .72rem; color: var(--ink-dim); letter-spacing: .1em; }
-.mw-stamp {
-  font-family: var(--font-filed); font-size: clamp(1.5rem,4.6vw,3rem);
-  letter-spacing: .1em; text-transform: uppercase; color: var(--flat);
-  border: 2px solid var(--flat); padding: .5rem 1.1rem; display: inline-block;
-  transform: rotate(-3.5deg); margin-top: 2rem; opacity: .55;
-}
-
-/* ---------- ACT 07 · nine seconds ---------- */
-.mw-flood-layer {
-  position: fixed; inset: 0; z-index: 4; pointer-events: none;
-  background: radial-gradient(130% 90% at 50% 60%, rgba(200,155,74,.30), rgba(200,155,74,.05) 55%, transparent 76%);
-  opacity: 0; transition: opacity 1.1s var(--ease);
-}
-.mw-flood-layer.is-on { opacity: 1; transition: opacity .55s var(--ease); }
-.mw-count {
-  font-family: var(--font-filed); font-size: clamp(5rem, 22vh, 11rem);
-  line-height: .86; color: var(--acc); font-variant-numeric: tabular-nums;
-  margin: 0 0 1rem; letter-spacing: -.03em; text-align: center;
-  transition: color var(--grade), opacity .4s;
-  opacity: .2;
-}
-.mw-count.is-live { opacity: 1; }
-.mw-count small { font-size: .16em; letter-spacing: .3em; color: var(--ink-dim); display: block; margin-top: .8rem; }
-.mw-ninenote { font-size: .95rem; color: var(--ink-dim); max-width: 34ch; margin-top: 1rem; min-height: 3em; }
-
-/* ---------- ACT 08 · the last page ---------- */
-.mw-rules { list-style: none; padding: 0; margin: 2rem 0 0; max-width: 46ch; display: flex; flex-direction: column; gap: 1.35rem; }
-.mw-rules li { display: grid; grid-template-columns: 2.5rem 1fr; gap: 1rem; align-items: baseline; }
-.mw-rules b { font-family: var(--font-filed); font-size: 10px; letter-spacing: .2em; color: var(--acc); font-weight: 400; transition: color var(--grade); }
-.mw-rules span { color: var(--ink-dim); }
-.mw-rules span em { color: var(--ink); font-style: italic; }
-
-/* ---------- ACT 09 · the vow ---------- */
-.mw-vow { align-items: center; text-align: center; justify-content: center; }
-.mw-vow .mw-h { max-width: 20ch; text-align: center; }
-.mw-foot {
-  font-family: var(--font-filed); font-size: 9.5px; letter-spacing: .26em;
-  text-transform: uppercase; color: var(--ink-faint); margin-top: 4rem;
-  display: flex; gap: 1.5rem; flex-wrap: wrap; justify-content: center;
-}
-
-/* ---------- reduced motion ---------- */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: .001ms !important; animation-iteration-count: 1 !important;
-    transition-duration: .001ms !important;
-  }
-  .mw-in, .mw-after, .mw-title span, .mw-carve span { opacity: 1 !important; transform: none !important; }
-  .mw-grain { display: none; }
+  #line span { opacity: 1 !important; transform: none !important; transition: none; }
 }
 </style>
 
-<div class="mw-sky" id="skyA" aria-hidden="true"></div>
-<div class="mw-sky" id="skyB" aria-hidden="true"></div>
-<canvas class="mw-particles" id="fx" aria-hidden="true"></canvas>
-<div class="mw-flood-layer" id="floodlayer" aria-hidden="true"></div>
-<div class="mw-grain" id="grain" aria-hidden="true"></div>
-<div class="mw-bar mw-bar--top" aria-hidden="true"></div>
-<div class="mw-bar mw-bar--bot" aria-hidden="true"></div>
+<canvas id="stage"></canvas>
+<div id="grain" aria-hidden="true"></div>
+<div class="bar bar--t" aria-hidden="true"></div>
+<div class="bar bar--b" aria-hidden="true"></div>
 
-<aside class="mw-rail" aria-hidden="true">
-  <span class="mw-rail__reg" id="railreg">FLAT</span>
-  <div class="mw-rail__track"><div class="mw-rail__fill" id="railfill"></div></div>
-  <span class="mw-rail__n" id="railn">00</span>
-</aside>
+<div id="slate"><b id="slate-n">01</b><span id="slate-t"></span></div>
+<p id="line" aria-live="polite"></p>
+<div id="big" aria-hidden="true"></div>
+<button id="prompt" type="button"></button>
 
-<main class="mw-reel">
-
-  <!-- 00 ─────────────────────────────────────────── COLD OPEN -->
-  <section class="mw-act mw-open" data-reg="flat" data-n="00" data-label="Cold open">
-    <p class="mw-carve" id="carve">
-      <span>“I did not think</span> <span>it was</span> <span>finished.”</span>
-    </p>
-    <h1 class="mw-title" id="title" aria-label="Mythwake"></h1>
-    <p class="mw-scrollcue">The Telling — scroll</p>
-  </section>
-
-  <!-- 01 ─────────────────────────────────────────── THE ONE SHORE -->
-  <section class="mw-act" data-reg="myth" data-n="01" data-label="The One Shore">
-    <div class="mw-slate mw-in">
-      <span class="mw-slate__i">01</span><span>The One Shore</span><span class="mw-slate__r">Register — Myth</span>
-    </div>
-    <h2 class="mw-h mw-in">There was one land. There was <em>one sky.</em></h2>
-    <div class="mw-body mw-in">
-      <p>This part nobody disputes. You can still see it from any high place — the coastlines of the nine Reaches fit together like a broken plate, and every child who has ever stood on a cliff has worked it out unaided.</p>
-      <p>Time was not measured then. It was <span class="mw-acc">told.</span> And because the world was told rather than measured, what was said about it and what was true about it were the same substance.</p>
-      <p>The sky over a place was made of what happened there. It still is. That part never broke.</p>
-    </div>
-  </section>
-
-  <!-- 02 ─────────────────────────────────────────── THE NINE TELLERS -->
-  <section class="mw-act" data-reg="myth" data-n="02" data-label="The Nine Tellers">
-    <div class="mw-slate mw-in">
-      <span class="mw-slate__i">02</span><span>The Nine Tellers</span><span class="mw-slate__r">Nine keepers · one account</span>
-    </div>
-    <h2 class="mw-h mw-in">Not gods. <em>Librarians</em> with the authority of law.</h2>
-    <div class="mw-body mw-in">
-      <p>Between them the Nine kept <strong>the Telling</strong> — the single running account of everything that had happened and, in a told world, everything that would therefore follow.</p>
-      <p>Their names are gone. Their <span class="mw-acc">jurisdictions</span> survive, in nine languages, badly.</p>
-    </div>
-    <div class="mw-nine mw-in" id="tellers" role="group" aria-label="The nine Tellers"></div>
-    <div class="mw-tellerout mw-in" id="tellerout" aria-live="polite">
-      <span class="mw-tellerout__k">Select a Teller</span>
-      <p class="mw-tellerout__t">Eight of them kept the world. The ninth kept how it stops.</p>
-    </div>
-  </section>
-
-  <!-- 03 ─────────────────────────────────────────── THE TEAR -->
-  <section class="mw-act" data-reg="held" data-n="03" data-label="The Tear">
-    <div class="mw-cols">
-      <div class="mw-cols__a">
-        <div class="mw-slate mw-in">
-          <span class="mw-slate__i">03</span><span>The Tear</span><span class="mw-slate__r">Register — Held</span>
-        </div>
-        <h2 class="mw-h mw-in">She read the last page. It was <em>close.</em></h2>
-        <div class="mw-body mw-in">
-          <p>The Telling was a bound thing. It had a last page, and on the last page was written how the world ends.</p>
-          <p>It was not a fire. It was not a flood. It was something small and administrative and irreversible, and it was <span class="mw-acc">soon</span>.</p>
-          <p><strong>You will never be shown what it said.</strong> That is deliberate, and it is the one thing in this game that stays unread.</p>
-        </div>
-        <div class="mw-after" id="tearafter">
-          <blockquote class="mw-quote">“I did not think it was finished.”</blockquote>
-          <p class="mw-cite">The Ninth Teller — carved beneath a bridge, in eleven places, across four Reaches</p>
-        </div>
-      </div>
-
-      <div class="mw-cols__b">
-        <div class="mw-tearstage mw-in" id="tearstage">
-          <div class="mw-leaf mw-leaf--l" id="leafL"><div class="mw-leaf__ink" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
-          <div class="mw-leaf mw-leaf--r" id="leafR"><div class="mw-leaf__ink" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
-          <canvas class="mw-tearfx" id="tearfx" aria-hidden="true"></canvas>
-          <span class="mw-tearhint" id="tearhint">Drag across to tear</span>
-        </div>
-        <button class="mw-btn mw-in" id="tearbtn" type="button">Tear the page out</button>
-      </div>
-    </div>
-  </section>
-
-  <!-- 04 ─────────────────────────────────────────── THE SUNDERING -->
-  <section class="mw-act mw-act--right" data-reg="running" data-n="04" data-label="The Sundering">
-    <canvas class="mw-shards" id="shards" aria-hidden="true"></canvas>
-    <div class="mw-slate mw-in" style="justify-content:flex-end">
-      <span class="mw-slate__r">Register — Running</span><span>The Sundering</span><span class="mw-slate__i">04</span>
-    </div>
-    <h2 class="mw-h mw-in">Not an explosion. <em>An edit.</em></h2>
-    <div class="mw-body mw-in">
-      <p>A story with its ending removed cannot hold its shape. Everything after the tear had nothing to be consistent <em>toward</em>.</p>
-      <p>So the Telling did what any account does when its authority is removed. It became <span class="mw-acc">versions</span>.</p>
-      <p>One continent into nine Reaches. One sky into nine weathers. One history into nine mutually contradictory memories — each internally true, each physically real where it is believed, and none of them able to hear the others.</p>
-    </div>
-  </section>
-
-  <!-- 05 ─────────────────────────────────────────── THE RHYME -->
-  <section class="mw-act" data-reg="running" data-n="05" data-label="The Rhyme">
-    <div class="mw-slate mw-in">
-      <span class="mw-slate__i">05</span><span>Why the myths rhyme</span><span class="mw-slate__r">The load-bearing idea</span>
-    </div>
-    <h2 class="mw-h mw-in">Every Reach is remembering the <em>same</em> Telling.</h2>
-    <div class="mw-body mw-in">
-      <p>Which is why every one of them has a flood. And a war fought over a stolen queen. And a hero who walks into the land of the dead and tries to bring someone back. And a trickster who steals the one thing nobody could spare.</p>
-      <p>Scholars in the settled cities call this a coincidence of the human mind. It is not a coincidence. It is <span class="mw-acc">evidence.</span></p>
-    </div>
-    <div class="mw-floods mw-in" id="floods"></div>
-    <div class="mw-pin mw-in">
-      <div class="mw-pin__g" aria-hidden="true"></div>
-      <p class="mw-pin__t">A chariot linchpin with a triple notch, found in the dust of a three-hundred-year siege. Four thousand miles away, in another war, on another continent, the same object sits in a temple and is revered. <strong>No character in the game ever mentions this.</strong></p>
-    </div>
-  </section>
-
-  <!-- 06 ─────────────────────────────────────────── THE CONCORDAT -->
-  <section class="mw-act" data-reg="flat" data-n="06" data-label="The Concordat">
-    <div class="mw-slate mw-in">
-      <span class="mw-slate__i">06</span><span>The Concordat</span><span class="mw-slate__r">Register — Flat</span>
-    </div>
-    <h2 class="mw-h mw-in">Then somebody found the <em>cure.</em></h2>
-    <div class="mw-body mw-in">
-      <p>The method is called <strong>settling</strong>, and it is unglamorous. Send surveyors. Rename every landmark with a number. Replace the local weights and measures. Print one newspaper. Lay a rail line that does not follow the old road. Teach the children a curriculum in which nothing local happened.</p>
-      <p>Do that for forty years and the sky goes quiet. The red rain stops. The talking fog lifts. The harvest comes in on schedule for the first time in living memory.</p>
-      <p>The gods do not leave angrily. They are simply not mentioned, and then they are not there, and <span class="mw-acc">nobody can say which week that happened.</span></p>
-    </div>
-    <div class="mw-ledger mw-in">
-      <div class="mw-ledger__c"><span class="mw-ledger__k">Reaches settled</span><span class="mw-ledger__v">11</span></div>
-      <div class="mw-ledger__c"><span class="mw-ledger__k">Of those, by invitation</span><span class="mw-ledger__v">6</span></div>
-      <div class="mw-ledger__c"><span class="mw-ledger__k">Infant mortality</span><span class="mw-ledger__v">−34<small>%</small></span></div>
-      <div class="mw-ledger__c"><span class="mw-ledger__k">Peoples remaining</span><span class="mw-ledger__v">0</span></div>
-    </div>
-    <p class="mw-body mw-in" style="margin-top:2rem"><strong>This is the horror.</strong> Settling works, it is popular, and the people who ask for it are not fools — they are parents who have watched a field stay angry through three harvests.</p>
-    <div class="mw-stamp mw-in">Settled</div>
-  </section>
-
-  <!-- 07 ─────────────────────────────────────────── NINE SECONDS -->
-  <section class="mw-act" data-reg="flat" data-n="07" data-label="Nine Seconds">
-    <div class="mw-cols">
-      <div class="mw-cols__a">
-        <div class="mw-slate mw-in">
-          <span class="mw-slate__i">07</span><span>Halloway</span><span class="mw-slate__r">Watercourse 4 · no festivals · no ghosts</span>
-        </div>
-        <h2 class="mw-h mw-in">A boy with <em>no story of his own.</em></h2>
-        <div class="mw-body mw-in">
-          <p>Kavi was born under a sky that does nothing. Not storm, not clear — <strong>grey.</strong> His town has a graveyard and not one ghost story. Its river is called Watercourse 4.</p>
-          <p>Then a stormbird — a creature that cannot exist in settled air — fell out of that dead grey with a scrap of paper in its crop, and for nine seconds Halloway <span class="mw-acc">had weather in it.</span></p>
-        </div>
-        <p class="mw-ninenote" id="ninenote"></p>
-      </div>
-
-      <div class="mw-cols__b">
-        <p class="mw-count mw-in" id="count" aria-live="polite">9<small>Seconds</small></p>
-        <button class="mw-btn mw-in" id="ninebtn" type="button" style="align-self:center">Open the window</button>
-      </div>
-    </div>
-  </section>
-
-  <!-- 08 ─────────────────────────────────────────── THE LAST PAGE -->
-  <section class="mw-act mw-act--right" data-reg="grieving" data-n="08" data-label="The Last Page">
-    <div class="mw-slate mw-in" style="justify-content:flex-end">
-      <span class="mw-slate__r">Register — Grieving</span><span>The Last Page</span><span class="mw-slate__i">08</span>
-    </div>
-    <h2 class="mw-h mw-in">An ending with <em>nothing written on it.</em></h2>
-    <div class="mw-body mw-in">
-      <p>It is not a weapon and it is not a wish. It sits past the last sea, in the Deep Quiet, where nothing has ever happened and so there is no weather at all.</p>
-      <p>Everyone who reaches it assumes their <em>motive</em> is what matters.</p>
-    </div>
-    <ol class="mw-rules mw-in">
-      <li><b>I</b><span>Whatever is written becomes what the world was <em>always heading toward.</em> Not the future — the shape. It makes everything retroactively consistent with itself.</span></li>
-      <li><b>II</b><span>It can be written on <em>once.</em> A written ending cannot be unwritten. That is what an ending is.</span></li>
-      <li><b>III</b><span>It must be written <em>in a hand.</em> There is no neutral way to write it — and so kindness, written in one hand, still erases eight peoples.</span></li>
-    </ol>
-    <div class="mw-body mw-in" style="margin-top:2rem">
-      <p>The third rule is the trap, and the motive is irrelevant to it. <span class="mw-acc">The hand is the problem.</span></p>
-    </div>
-  </section>
-
-  <!-- 09 ─────────────────────────────────────────── THE VOW -->
-  <section class="mw-act mw-vow" data-reg="myth" data-n="09" data-label="The Vow">
-    <div class="mw-slate mw-in" style="justify-content:center">
-      <span class="mw-slate__i">09</span><span>Halloway → the Ceaseless</span>
-    </div>
-    <h2 class="mw-h mw-in">“I'll remember <em>all of it.</em>”</h2>
-    <p class="mw-sub mw-in" style="margin-left:auto;margin-right:auto">It sounds like a boast. By the end of the third book it is a vow, and it is the entire argument of the game.</p>
-    <p class="mw-foot mw-in">
-      <span>Mythwake</span><span>Book One — The Shallow Sky</span><span>Pre-production</span>
-    </p>
-  </section>
-
-</main>
+<div id="transport">
+  <button id="playpause" type="button" data-s="pause" aria-label="Pause"></button>
+  <div id="chapters" role="group" aria-label="Shots"></div>
+  <span id="clock">00 / 10</span>
+</div>
 
 <script>
 (function () {
   "use strict";
 
-  /* ============================================================
-     All content below is authored literals. Nothing is fetched,
-     nothing is parsed from the URL, and no string is ever written
-     to the DOM as markup — textContent only. See SECURITY.md.
-     ============================================================ */
-
   var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var root = document.documentElement;
 
-  /* ---------- procedural grain (avoids any remote asset) ---------- */
-  (function grain() {
+  /* Film grain, generated locally so nothing is fetched.
+     Bipolar on purpose: each speck is pure black or pure white with a low
+     alpha, so it reads as grain under ORDINARY blending. A grey noise tile
+     would need `mix-blend-mode: overlay` to avoid lifting the blacks — and a
+     full-screen blend layer over a canvas that repaints every frame costs a
+     whole frame at DPR >= 1.5 (measured). This buys the same look for free. */
+  (function () {
     var s = 128, c = document.createElement("canvas");
     c.width = c.height = s;
-    var g = c.getContext("2d"), img = g.createImageData(s, s), d = img.data;
+    var g = c.getContext("2d"), im = g.createImageData(s, s), d = im.data;
     for (var i = 0; i < d.length; i += 4) {
-      var v = (Math.random() * 255) | 0;
-      d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255;
+      var v = Math.random();
+      var lit = v > 0.5 ? 255 : 0;
+      d[i] = d[i + 1] = d[i + 2] = lit;
+      d[i + 3] = Math.round(Math.abs(v - 0.5) * 2 * 34);
     }
-    g.putImageData(img, 0, 0);
-    root.style.setProperty("--grain", "url(" + c.toDataURL("image/png") + ")");
+    g.putImageData(im, 0, 0);
+    root.style.setProperty("--grainimg", "url(" + c.toDataURL("image/png") + ")");
   })();
+  var cv = document.getElementById("stage");
+  var ctx = cv.getContext("2d", { alpha: false });
+  var W = 0, H = 0, DPR = 1, MIN = 0;
 
-  /* ---------- cold open ---------- */
-  (function coldOpen() {
-    var t = document.getElementById("title"), word = "MYTHWAKE";
-    for (var i = 0; i < word.length; i++) {
-      var s = document.createElement("span");
-      s.textContent = word[i];
-      s.style.transitionDelay = (2.6 + i * 0.07) + "s";
-      t.appendChild(s);
-    }
-    requestAnimationFrame(function () {
-      document.getElementById("carve").classList.add("is-lit");
-    });
-  })();
-
-  /* ---------- the nine Tellers ---------- */
-  var TELLERS = [
-    ["The First",   "Kept beginnings. Every Reach still opens its stories the same way, and none of them know why."],
-    ["The Second",  "Kept water. She is alive. She runs a stationer's shop in the Concordat capital and you will walk past her twice before it matters."],
-    ["The Third",   "Kept the dead — which is why every Reach has a descent, and why all nine of them describe the same doorway."],
-    ["The Fourth",  "Kept oaths. The only Teller whose work still functions: a promise made in one Reach is binding in all nine."],
-    ["The Fifth",   "Kept hunger. Every famine in every version of the world is, in some sense, the same famine."],
-    ["The Sixth",   "Kept war. His chapter overlaps the Seventh's, badly, which is why nine traditions all have a war fought over a queen."],
-    ["The Seventh", "Kept love. The most argued-about of the nine. Four Reaches insist she never existed."],
-    ["The Eighth",  "Kept what was forgotten on purpose. Her chapter is the funniest and the least safe."],
-    ["The Ninth",   "Kept endings. She tore out the last page. This is the only one of the nine this story is actually about."]
-  ];
-  (function tellers() {
-    var wrap = document.getElementById("tellers"),
-        out  = document.getElementById("tellerout"),
-        k    = out.querySelector(".mw-tellerout__k"),
-        p    = out.querySelector(".mw-tellerout__t");
-
-    TELLERS.forEach(function (t, i) {
-      var b = document.createElement("button");
-      b.type = "button";
-      b.className = "mw-teller" + (i === 8 ? " mw-teller--9" : "");
-      b.setAttribute("aria-label", t[0]);
-      var n = document.createElement("span");
-      n.className = "mw-teller__n";
-      n.textContent = "0" + (i + 1);
-      b.appendChild(n);
-      b.addEventListener("click", function () {
-        var prev = wrap.querySelector(".is-sel");
-        if (prev) prev.classList.remove("is-sel");
-        b.classList.add("is-sel");
-        k.textContent = t[0];      // text nodes only — never markup. See SECURITY.md.
-        p.textContent = t[1];
-      });
-      wrap.appendChild(b);
-    });
-  })();
-
-  /* ---------- the nine floods ---------- */
-  var FLOODS = [
-    ["Wall-Country",   "“The sea stood up and took the low city, and one man was warned and was not believed.”"],
-    ["The Field",      "“The waters rose for the sake of a vow, and a boat was built by a man who had been told.”"],
-    ["The Green Throat","“The rain did not stop. It has still not stopped. One family went up the mountain.”"],
-    ["High Song",      "“The river turned over. A singer kept the count and the count is why we are here.”"],
-    ["Vaskaya",        "“Ice broke above the valley. A woman carried out what she could carry and named it after.”"],
-    ["The Star-Road",  "“The horizon came inland. Those who knew the stars lived; those who knew the coast did not.”"],
-    ["The Reach of Ash","(No record. Settled 1 8 4 — transcribed, source destroyed.)"],
-    ["The Underwrite", "“Water was the Second's chapter. It is in all of them because she wrote it once.”"],
-    ["Concordat Ledger","Filed under WATER-EVENT, CATASTROPHIC — eleven variants, one incident."]
-  ];
-  (function floods() {
-    var w = document.getElementById("floods");
-    FLOODS.forEach(function (f) {
-      var row = document.createElement("div"); row.className = "mw-flood";
-      var a = document.createElement("span"); a.className = "mw-flood__p"; a.textContent = f[0];
-      var b = document.createElement("span"); b.className = "mw-flood__l"; b.textContent = f[1];
-      row.appendChild(a); row.appendChild(b); w.appendChild(row);
-    });
-  })();
-
-  /* ============================================================
-     REGISTER / GRADE — one IntersectionObserver, no scroll math
-     ============================================================ */
   var REG = {
-    myth:     ["MYTH",     "#C89B4A", [200,155, 74]],
-    held:     ["HELD",     "#B2402F", [178, 64, 47]],
-    running:  ["RUNNING",  "#8A7FB5", [138,127,181]],
-    grieving: ["GRIEVING", "#4E8580", [ 78,133,128]],
-    flat:     ["FLAT",     "#7C8184", [124,129,132]]
+    myth:     [200, 155,  74],
+    held:     [178,  64,  47],
+    running:  [138, 127, 181],
+    grieving: [ 78, 133, 128],
+    flat:     [124, 129, 132]
   };
-  var current = "flat", observedReg = "flat", regLock = false;
-  var acts = Array.prototype.slice.call(document.querySelectorAll(".mw-act"));
-  var railReg = document.getElementById("railreg"), railN = document.getElementById("railn");
+  var HEX = { myth: "#C89B4A", held: "#B2402F", running: "#8A7FB5", grieving: "#4E8580", flat: "#7C8184" };
 
-  // regLock: while a set piece owns the grade (the nine seconds), scrolling
-  // must not stomp it. Only the owner may pass force = true.
-  var skyA = document.getElementById("skyA"), skyB = document.getElementById("skyB"), skyFlip = false;
+  function rgba(c, a) { return "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + a + ")"; }
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function ease(p) { return p * p * (3 - 2 * p); }
+  function easeOut(p) { return 1 - Math.pow(1 - p, 3); }
 
-  function paintSky(rgb) {
-    var inc = skyFlip ? skyA : skyB, out = skyFlip ? skyB : skyA;
-    var c = "rgba(" + rgb[0] + "," + rgb[1] + "," + rgb[2] + ",.20)";
-    inc.style.background =                       // one paint, then opacity does the work
-      "radial-gradient(120% 80% at 50% 108%, " + c + " 0%, transparent 62%)," +
-      "radial-gradient(90% 60% at 78% -8%, " + c + " 0%, transparent 55%)";
-    inc.classList.add("is-on");
-    out.classList.remove("is-on");
-    skyFlip = !skyFlip;
+  /* ---------- the one landmass, generated once ---------- */
+  var POLY = [];
+  (function () {
+    for (var a = 0; a < 128; a++) {
+      var th = (a / 128) * Math.PI * 2;
+      POLY.push(1
+        + 0.20 * Math.sin(th * 3 + 0.7)
+        + 0.12 * Math.sin(th * 5 - 1.4)
+        + 0.07 * Math.sin(th * 8 + 2.1)
+        + 0.04 * Math.sin(th * 13 + 0.3));
+    }
+  })();
+
+  // path a slice of the coast between two angles; frac 0..1 draws it on progressively
+  function coastPath(cx, cy, r, a0, a1, frac) {
+    var n = POLY.length, first = true, i, th, rr, x, y;
+    var span = a1 - a0, end = a0 + span * frac;
+    ctx.beginPath();
+    for (i = 0; i <= n; i++) {
+      th = a0 + (i / n) * span;
+      if (th > end) break;
+      rr = POLY[i % n] * r;
+      x = cx + Math.cos(th) * rr; y = cy + Math.sin(th) * rr;
+      if (first) { ctx.moveTo(x, y); first = false; } else ctx.lineTo(x, y);
+    }
+    return !first;
   }
 
-  function setRegister(key, force) {
-    if (regLock && !force) return;
-    if (key === current) return;
-    current = key;
-    var r = REG[key];
-    root.style.setProperty("--acc", r[1]);
-    root.style.setProperty("--acc-weak", "rgba(" + r[2][0] + "," + r[2][1] + "," + r[2][2] + ",.20)");
-    railReg.textContent = r[0];
-    paintSky(r[2]);
+  function wholeLand(cx, cy, r, frac) {
+    var closed = frac >= 1;
+    coastPath(cx, cy, r, 0, Math.PI * 2, frac);
+    if (closed) ctx.closePath();
+    return closed;
   }
-  paintSky(REG.flat[2]);
 
-  var io = new IntersectionObserver(function (entries) {
-    entries.forEach(function (e) {
-      if (!e.isIntersecting) return;
-      e.target.classList.add("is-on");
-      if (e.intersectionRatio > 0.42) {
-        observedReg = e.target.dataset.reg;
-        setRegister(observedReg);
-        railN.textContent = e.target.dataset.n;
+  /* ---------- jagged tear line, generated once ---------- */
+  var TEAR = [];
+  (function () {
+    for (var i = 0; i <= 22; i++) {
+      TEAR.push([(i % 2 ? 0.545 : 0.455) + (Math.sin(i * 2.3) * 0.02), i / 22]);
+    }
+  })();
+
+  /* ---------- particles, reused by every weather ---------- */
+  var P = [];
+  function seedParticles(n) {
+    P.length = 0;
+    for (var i = 0; i < n; i++) {
+      P.push({ x: Math.random(), y: Math.random(), z: 0.35 + Math.random() * 0.9, s: Math.random() * 6.28 });
+    }
+  }
+
+  // one weather, drawn inside an arbitrary rect. This is the whole "memory is weather" idea.
+  function weather(kind, x, y, w, h, t, alpha) {
+    var i, p, vx, vy, len, col = REG[kind] || REG.flat, px, py, n = P.length;
+    var speed = t * 0.001;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+
+    if (kind === "held") {                      // red rain, falls only where it always falls
+      ctx.strokeStyle = rgba(col, 0.5 * alpha); ctx.lineWidth = 1;
+      for (i = 0; i < n; i += 2) {
+        p = P[i];
+        px = x + ((p.x + Math.sin(p.s) * 0.01) % 1) * w;
+        py = y + ((p.y + speed * 0.25 * p.z) % 1) * h;
+        ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + 1, py + 11 * p.z); ctx.stroke();
       }
-    });
-  }, { threshold: [0.12, 0.45, 0.7] });
-  acts.forEach(function (a) { io.observe(a); });
+    } else if (kind === "running") {            // dry lightning: no rain, just discharge
+      ctx.strokeStyle = rgba(col, 0.32 * alpha); ctx.lineWidth = 1;
+      for (i = 0; i < n; i += 3) {
+        p = P[i];
+        px = x + ((p.x + speed * 0.18 * p.z) % 1) * w;
+        py = y + ((p.y + speed * 0.3 * p.z) % 1) * h;
+        ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px - 7 * p.z, py + 10 * p.z); ctx.stroke();
+      }
+      var f = Math.sin(t * 0.004) * Math.sin(t * 0.011);
+      if (f > 0.86) { ctx.fillStyle = rgba(col, (f - 0.86) * 1.6 * alpha); ctx.fillRect(x, y, w, h); }
+    } else if (kind === "grieving") {           // a hundred years of rain
+      ctx.strokeStyle = rgba(col, 0.45 * alpha); ctx.lineWidth = 1;
+      for (i = 0; i < n; i++) {
+        p = P[i];
+        px = x + p.x * w;
+        py = y + ((p.y + speed * 0.55 * p.z) % 1) * h;
+        ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + 2, py + 15 * p.z); ctx.stroke();
+      }
+    } else if (kind === "myth") {               // warm motes, drifting up
+      ctx.fillStyle = rgba(col, 0.5 * alpha);
+      for (i = 0; i < n; i += 2) {
+        p = P[i];
+        px = x + ((p.x + Math.sin(speed * 0.5 + p.s) * 0.03 + 1) % 1) * w;
+        py = y + ((p.y - speed * 0.09 * p.z + 1) % 1) * h;
+        ctx.fillRect(px, py, 1.6 * p.z, 1.6 * p.z);
+      }
+    } else if (kind === "wind") {               // the nine seconds
+      ctx.strokeStyle = rgba(REG.myth, 0.55 * alpha); ctx.lineWidth = 1.3;
+      for (i = 0; i < n; i++) {
+        p = P[i];
+        px = x + ((p.x + speed * 1.1 * p.z) % 1) * w;
+        py = y + (p.y + Math.sin(speed + p.s) * 0.01) * h;
+        ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px - 26 * p.z, py); ctx.stroke();
+      }
+    } else if (kind === "snow") {               // grief in a settled country: it falls upward
+      ctx.fillStyle = rgba(REG.grieving, 0.55 * alpha);
+      for (i = 0; i < n; i += 2) {
+        p = P[i];
+        px = x + ((p.x + Math.sin(speed * 0.4 + p.s) * 0.02 + 1) % 1) * w;
+        py = y + ((p.y - speed * 0.16 * p.z + 1) % 1) * h;
+        ctx.fillRect(px, py, 2 * p.z, 2 * p.z);
+      }
+    } else if (kind === "dust") {               // harmattan, carrying voices
+      ctx.strokeStyle = rgba(REG.myth, 0.3 * alpha); ctx.lineWidth = 1;
+      for (i = 0; i < n; i += 2) {
+        p = P[i];
+        px = x + ((p.x + speed * 0.42 * p.z) % 1) * w;
+        py = y + (p.y + Math.sin(speed * 0.7 + p.s) * 0.02) * h;
+        ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px - 13 * p.z, py + 1); ctx.stroke();
+      }
+    } else {                                    // FLAT — settled. almost nothing. that's the point.
+      ctx.fillStyle = rgba(col, 0.13 * alpha);
+      for (i = 0; i < n; i += 6) {
+        p = P[i];
+        px = x + p.x * w; py = y + ((p.y + speed * 0.03) % 1) * h;
+        ctx.fillRect(px, py, 1.2, 1.2);
+      }
+    }
+    ctx.restore();
+  }
 
   /* ============================================================
-     ATMOSPHERE — one canvas, one rAF, DPR-capped, visibility-gated
+     THE SHOTS
      ============================================================ */
-  var fx = document.getElementById("fx"), ctx = fx.getContext("2d", { alpha: true });
-  var W = 0, H = 0, DPR = 1, parts = [], windMode = 0;
+  var SHOTS = [
 
-  function sizeFx() {
-    DPR = Math.min(window.devicePixelRatio || 1, 1.5);  // soft 1px lines; >1.5 buys nothing
-    W = window.innerWidth; H = window.innerHeight;
-    fx.width = Math.floor(W * DPR); fx.height = Math.floor(H * DPR);
-    fx.style.width = W + "px"; fx.style.height = H + "px";
-    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-    var target = Math.min(150, Math.round((W * H) / 11000));
-    parts.length = 0;
-    for (var i = 0; i < target; i++) parts.push(mk());
-  }
-  function mk() {
-    return { x: Math.random() * W, y: Math.random() * H, z: 0.35 + Math.random() * 0.9,
-             s: Math.random() * Math.PI * 2, l: 0.25 + Math.random() * 0.75 };
-  }
+  /* 1 ─ one land, one sky */
+  { t: "The One Shore", reg: "myth", dur: 7000, line: "There was one land.",
+    draw: function (p, t) {
+      var cx = W / 2, cy = H / 2, r = MIN * 0.27;
+      var sun = 0.5 + Math.sin(t * 0.0006) * 0.06;
+      var g = ctx.createRadialGradient(cx, cy - r * 0.4, 0, cx, cy, MIN * 0.9);
+      g.addColorStop(0, rgba(REG.myth, 0.16 * sun)); g.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
 
-  var WIND_RGB = [200, 155, 74];
+      weather("myth", 0, 0, W, H, t, ease(clamp(p * 3, 0, 1)));
 
-  function draw(t) {
-    ctx.clearRect(0, 0, W, H);
-    // colour + alpha resolved once per frame, not once per particle
-    var c = windMode ? WIND_RGB : REG[current][2];
-    var baseAlpha = (current === "flat" && !windMode) ? 0.10 : 0.34;
-    var i, p, vx, vy, len;
+      var breathe = 1 + Math.sin(t * 0.0007) * 0.012;
+      var closed = wholeLand(cx, cy, r * breathe, easeOut(clamp(p * 2.1, 0, 1)));
+      if (closed) { ctx.fillStyle = rgba(REG.myth, 0.10); ctx.fill(); }
+      ctx.strokeStyle = rgba(REG.myth, 0.85); ctx.lineWidth = 1.4; ctx.stroke();
+    } },
 
-    for (i = 0; i < parts.length; i++) {
-      p = parts[i];
+  /* 2 ─ nine keepers, one account */
+  { t: "The Telling", reg: "myth", dur: 7500, line: "Nine kept the story.",
+    draw: function (p, t) {
+      var pw = MIN * 0.34, ph = pw * 1.34, x = W / 2 - pw / 2, y = H / 2 - ph / 2;
+      var a = ease(clamp(p * 2.6, 0, 1));
 
-      if (windMode) {                       // the nine seconds — warm horizontal wind
-        vx = 3.4 * p.z; vy = Math.sin(t * 0.0009 + p.s) * 0.35; len = 22 * p.z;
-      } else if (current === "held") {      // rising dust, slow, almost still
-        vx = Math.sin(t * 0.0004 + p.s) * 0.22; vy = -0.16 * p.z; len = 1.6 * p.z;
-      } else if (current === "running") {   // dry lightning debris, fast diagonal
-        vx = 1.5 * p.z; vy = 2.3 * p.z; len = 12 * p.z;
-      } else if (current === "grieving") {  // rain
-        vx = 0.25 * p.z; vy = 3.1 * p.z; len = 15 * p.z;
-      } else if (current === "myth") {      // motes, drifting, warm
-        vx = Math.sin(t * 0.0003 + p.s) * 0.5; vy = -0.3 * p.z; len = 2 * p.z;
-      } else {                              // FLAT — almost nothing. the point.
-        vx = 0.08; vy = 0.14 * p.z; len = 1.2 * p.z;
+      ctx.fillStyle = rgba([233, 228, 214], 0.9 * a);
+      ctx.fillRect(x, y, pw, ph);
+
+      // the account being written
+      var lines = 16, wrote = clamp((p - 0.15) * 2.4, 0, 1);
+      ctx.strokeStyle = "rgba(30,28,24,.4)"; ctx.lineWidth = 1.5;
+      for (var i = 0; i < lines; i++) {
+        var f = clamp(wrote * lines - i, 0, 1);
+        if (f <= 0) continue;
+        var ly = y + ph * (0.1 + i * 0.05);
+        ctx.beginPath(); ctx.moveTo(x + pw * 0.1, ly);
+        ctx.lineTo(x + pw * 0.1 + pw * 0.8 * (i % 3 === 2 ? 0.62 : 0.8) * f, ly); ctx.stroke();
       }
 
-      p.x += vx; p.y += vy;
-      if (p.y < -30) p.y = H + 20; else if (p.y > H + 30) p.y = -20;
-      if (p.x < -30) p.x = W + 20; else if (p.x > W + 30) p.x = -20;
-
-      ctx.strokeStyle = "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + (baseAlpha * p.l) + ")";
-      ctx.lineWidth = p.z < 0.7 ? 1 : 1.4;
-      ctx.beginPath();
-      ctx.moveTo(p.x, p.y);
-      ctx.lineTo(p.x - vx * (len / Math.max(0.4, Math.abs(vx) + Math.abs(vy))),
-                 p.y - vy * (len / Math.max(0.4, Math.abs(vx) + Math.abs(vy))));
-      ctx.stroke();
-    }
-  }
-
-  /* ---------- shard field (the Sundering) ---------- */
-  var shardCv = document.getElementById("shards"), sctx = shardCv.getContext("2d");
-  var shardOn = false, poly = [], SW = 0, SH = 0;
-
-  function buildPoly() {
-    poly.length = 0;
-    for (var a = 0; a < 96; a++) {
-      var th = (a / 96) * Math.PI * 2;
-      var r = 1 + 0.20 * Math.sin(th * 3 + 0.7) + 0.12 * Math.sin(th * 5 - 1.4)
-                + 0.07 * Math.sin(th * 8 + 2.1) + 0.04 * Math.sin(th * 13);
-      poly.push([Math.cos(th) * r, Math.sin(th) * r]);
-    }
-  }
-  function sizeShards() {
-    var r = shardCv.getBoundingClientRect();
-    SW = r.width; SH = r.height;
-    shardCv.width = Math.floor(SW * DPR); shardCv.height = Math.floor(SH * DPR);
-    sctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  }
-  function drawShards(prog, top) {
-    sctx.clearRect(0, 0, SW, SH);
-    if (SW < 10) return;
-    // centre on the viewport, not the section — the section is taller than the frame
-    var vh = window.innerHeight;
-    var cx = SW * 0.30;
-    var cy = Math.max(SH * 0.16, Math.min(SH * 0.84, (vh / 2) - top));
-    var rad = Math.min(SW, vh) * 0.33;
-    var col = REG[current][2];
-    for (var w = 0; w < 9; w++) {
-      var a0 = (w / 9) * Math.PI * 2, a1 = ((w + 1) / 9) * Math.PI * 2;
-      var mid = (a0 + a1) / 2, off = prog * rad * 0.85;
-      var ox = Math.cos(mid) * off, oy = Math.sin(mid) * off;
-      sctx.save();
-      sctx.translate(cx + ox, cy + oy);
-      sctx.rotate(prog * (w % 2 ? 0.13 : -0.11));
-      sctx.beginPath();
-      sctx.moveTo(0, 0);
-      for (var i = 0; i < poly.length; i++) {
-        var th = (i / poly.length) * Math.PI * 2;
-        if (th < a0 || th > a1) continue;
-        sctx.lineTo(poly[i][0] * rad, poly[i][1] * rad);
+      // nine tallies below
+      var shown = clamp((p - 0.3) * 3.2, 0, 1) * 9;
+      for (var k = 0; k < 9; k++) {
+        var kf = clamp(shown - k, 0, 1);
+        if (kf <= 0) continue;
+        var kx = W / 2 + (k - 4) * (MIN * 0.045);
+        var ky = y + ph + MIN * 0.06;
+        ctx.strokeStyle = rgba(REG.myth, 0.9 * kf);
+        ctx.lineWidth = k === 8 ? 2.2 : 1.4;
+        ctx.beginPath(); ctx.moveTo(kx, ky - MIN * 0.028 * kf); ctx.lineTo(kx, ky + MIN * 0.028 * kf); ctx.stroke();
       }
-      sctx.closePath();
-      sctx.fillStyle = "rgba(" + col[0] + "," + col[1] + "," + col[2] + "," + (0.05 + 0.05 * (1 - prog)) + ")";
-      sctx.fill();
-      sctx.strokeStyle = "rgba(" + col[0] + "," + col[1] + "," + col[2] + "," + (0.30 + 0.35 * prog) + ")";
-      sctx.lineWidth = 1;
-      sctx.stroke();
-      sctx.restore();
-    }
-  }
-  buildPoly();
-  new IntersectionObserver(function (e) { shardOn = e[0].isIntersecting; if (shardOn) sizeShards(); },
-    { threshold: 0.02 }).observe(shardCv);
+    } },
 
-  /* ---------- rail + master loop ---------- */
-  var railFill = document.getElementById("railfill");
-  var scrollY = 0, maxScroll = 1;
-  window.addEventListener("scroll", function () { scrollY = window.scrollY; }, { passive: true });
+  /* 3 ─ the tear. the viewer does this one. */
+  { t: "The Tear", reg: "held", dur: 0, hold: true, line: "One tore out the <em>ending</em>.",
+    prompt: "Drag across the page",
+    draw: function (p, t, s) {
+      var pw = MIN * 0.34, ph = pw * 1.34, x = W / 2 - pw / 2, y = H / 2 - ph / 2;
+      var d = s.drag || 0, e = ease(d), off = e * pw * 0.55;
 
-  // cached, never read during a frame — reading scrollHeight in rAF forces reflow
-  function measure() {
-    maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-  }
-  if (window.ResizeObserver) new ResizeObserver(measure).observe(document.body);
+      var half = function (side) {
+        ctx.save();
+        ctx.beginPath();
+        if (side < 0) {
+          ctx.moveTo(x, y);
+          for (var i = 0; i < TEAR.length; i++) ctx.lineTo(x + TEAR[i][0] * pw, y + TEAR[i][1] * ph);
+          ctx.lineTo(x, y + ph);
+        } else {
+          ctx.moveTo(x + pw, y);
+          for (var j = 0; j < TEAR.length; j++) ctx.lineTo(x + TEAR[j][0] * pw, y + TEAR[j][1] * ph);
+          ctx.lineTo(x + pw, y + ph);
+        }
+        ctx.closePath(); ctx.clip();
+        ctx.translate(side * off, e * side * 10);
+        ctx.rotate(side * e * 0.06);
+        ctx.fillStyle = "rgba(233,228,214," + (0.9 - e * 0.35) + ")";
+        ctx.fillRect(x - pw, y - ph, pw * 3, ph * 3);
+        ctx.strokeStyle = "rgba(30,28,24,.4)"; ctx.lineWidth = 1.5;
+        for (var i2 = 0; i2 < 16; i2++) {
+          var ly = y + ph * (0.1 + i2 * 0.05);
+          ctx.beginPath(); ctx.moveTo(x + pw * 0.1, ly);
+          ctx.lineTo(x + pw * 0.1 + pw * 0.8 * (i2 % 3 === 2 ? 0.62 : 0.8), ly); ctx.stroke();
+        }
+        ctx.restore();
+      };
+      half(-1); half(1);
 
-  var running = true;
-  document.addEventListener("visibilitychange", function () {
-    running = !document.hidden;
-    if (running) requestAnimationFrame(loop);
+      if (d > 0.02) {                              // fibres coming off the tear
+        ctx.fillStyle = rgba([226, 220, 203], 0.5 * (1 - d));
+        for (var f = 0; f < 26; f++) {
+          var fy = y + ((f * 37 + t * 0.05) % ph);
+          var sp = (f % 7 - 3) * d * 14;
+          ctx.fillRect(W / 2 + sp, fy, 1.5, 3);
+        }
+      }
+      if (d >= 1) { ctx.fillStyle = rgba(REG.held, 0.05 * Math.sin(t * 0.002)); ctx.fillRect(0, 0, W, H); }
+    } },
+
+  /* 4 ─ the world becomes versions */
+  { t: "The Sundering", reg: "running", dur: 8000, line: "The world became <em>versions</em>.",
+    draw: function (p, t) {
+      var cx = W / 2, cy = H / 2, r = MIN * 0.27;
+      var crack = ease(clamp(p * 2.2, 0, 1));
+      var split = ease(clamp((p - 0.35) * 1.7, 0, 1));
+      var keys = ["myth", "held", "running", "grieving", "flat", "held", "running", "grieving", "myth"];
+
+      for (var w = 0; w < 9; w++) {
+        var a0 = (w / 9) * Math.PI * 2, a1 = ((w + 1) / 9) * Math.PI * 2, mid = (a0 + a1) / 2;
+        var col = REG[keys[w]];
+        ctx.save();
+        ctx.translate(Math.cos(mid) * split * r * 0.9, Math.sin(mid) * split * r * 0.9);
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        for (var i = 0; i <= 16; i++) {
+          var th = a0 + (i / 16) * (a1 - a0);
+          var rr = POLY[Math.floor((th / (Math.PI * 2)) * POLY.length) % POLY.length] * r;
+          ctx.lineTo(cx + Math.cos(th) * rr, cy + Math.sin(th) * rr);
+        }
+        ctx.closePath();
+        ctx.fillStyle = rgba(col, 0.07 + 0.05 * split);
+        ctx.fill();
+        ctx.strokeStyle = rgba(col, 0.30 + 0.55 * crack);
+        ctx.lineWidth = 1.2; ctx.stroke();
+        ctx.restore();
+      }
+    } },
+
+  /* 5 ─ nine weathers. the brief, literally. */
+  { t: "Nine Weathers", reg: "running", dur: 9500, line: "Each remembers a <em>different sky</em>.",
+    draw: function (p, t) {
+      var kinds = ["held", "running", "grieving", "dust", "snow", "myth", "flat", "grieving", "held"];
+      var names = ["WALL-COUNTRY", "THE FIELD", "GREEN THROAT", "HIGH SONG", "VASKAYA", "STAR-ROAD", "SETTLED", "THE DEEP", "THE EDGE"];
+      var cols  = [REG.held, REG.running, REG.grieving, REG.myth, REG.grieving, REG.myth, REG.flat, REG.grieving, REG.held];
+
+      // sized off both axes, and capped so the bottom row's labels never
+      // collide with the caption
+      var gw = Math.min(W * 0.19, H * 0.17), gh = gw * 1.06, gap = gw * 0.11;
+      var tw = gw * 3 + gap * 2, th = gh * 3 + gap * 2;
+      var ox = W / 2 - tw / 2, oy = H * 0.42 - th / 2;
+
+      for (var i = 0; i < 9; i++) {
+        // fade + settle, never grow by height — that would break the grid mid-reveal
+        var f = ease(clamp(p * 4.8 - i * 0.13, 0, 1));
+        if (f <= 0) continue;
+        var cxx = ox + (i % 3) * (gw + gap), cyy = oy + Math.floor(i / 3) * (gh + gap);
+        var mx = cxx + gw / 2, my = cyy + gh / 2, sc = 0.93 + 0.07 * f;
+
+        ctx.save();
+        ctx.globalAlpha = f;
+        ctx.translate(mx, my); ctx.scale(sc, sc); ctx.translate(-mx, -my);
+
+        ctx.fillStyle = "rgba(255,255,255,.032)";
+        ctx.fillRect(cxx, cyy, gw, gh);
+        weather(kinds[i], cxx, cyy, gw, gh, t + i * 900, 1);
+        ctx.strokeStyle = rgba(cols[i], 0.5);
+        ctx.lineWidth = 1; ctx.strokeRect(cxx, cyy, gw, gh);
+
+        ctx.font = "9px ui-monospace, Menlo, monospace";
+        ctx.fillStyle = "rgba(228,224,214,.42)"; ctx.textAlign = "left";
+        ctx.fillText(names[i], cxx, cyy + gh + 14);
+        ctx.restore();
+      }
+    } },
+
+  /* 6 ─ the rhyme: nine floods, one flood */
+  { t: "The Rhyme", reg: "running", dur: 9000, line: "The same story, <em>nine times</em>.",
+    draw: function (p, t) {
+      var cx = W / 2, cy = H / 2, amp = MIN * 0.075, span = MIN * 0.62;
+      var conv = ease(clamp((p - 0.18) * 1.5, 0, 1));
+      var keys = ["myth", "held", "running", "grieving", "flat", "held", "running", "grieving", "myth"];
+
+      for (var k = 0; k < 9; k++) {
+        var appear = ease(clamp(p * 4.5 - k * 0.16, 0, 1));
+        if (appear <= 0) continue;
+        var spread = (k - 4) * MIN * 0.055 * (1 - conv);
+        var phase = (k - 4) * 0.5 * (1 - conv);
+        ctx.beginPath();
+        for (var xi = 0; xi <= 70; xi++) {
+          var u = xi / 70;
+          var xx = cx - span / 2 + u * span;
+          var yy = cy + spread
+            + Math.sin(u * 7 + phase) * amp * appear
+            + Math.sin(u * 13 + phase * 1.7) * amp * 0.35 * appear;
+          if (xi === 0) ctx.moveTo(xx, yy); else ctx.lineTo(xx, yy);
+        }
+        ctx.strokeStyle = rgba(REG[keys[k]], (0.28 + 0.4 * conv) * appear);
+        ctx.lineWidth = conv > 0.9 ? 1.6 : 1;
+        ctx.stroke();
+      }
+      if (conv > 0.7) {
+        ctx.fillStyle = rgba(REG.running, (conv - 0.7) * 0.1 * (0.6 + 0.4 * Math.sin(t * 0.003)));
+        ctx.fillRect(0, 0, W, H);
+      }
+    } },
+
+  /* 7 ─ settling: the cure that works */
+  { t: "Settling", reg: "flat", dur: 9000, line: "An empire found the <em>cure</em>.",
+    draw: function (p, t) {
+      var cx = W / 2, cy = H / 2, r = MIN * 0.26;
+      var sweep = ease(clamp(p * 1.5, 0, 1));
+      var drain = ease(clamp((p - 0.25) * 1.5, 0, 1));
+
+      var alive = 1 - drain;
+      weather("grieving", 0, 0, W, H, t, alive * 0.9);
+
+      wholeLand(cx, cy, r, 1);
+      ctx.fillStyle = "rgba(" + Math.round(78 + 46 * drain) + "," + Math.round(133 - 4 * drain) + "," + Math.round(128 + 4 * drain) + ",0.09)";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(" + Math.round(78 + 46 * drain) + "," + Math.round(133 - 4 * drain) + "," + Math.round(128 + 4 * drain) + ",0.8)";
+      ctx.lineWidth = 1.3; ctx.stroke();
+
+      // the survey grid: straight lines over an organic coast
+      ctx.save();
+      ctx.beginPath(); ctx.rect(cx - r * 1.5, cy - r * 1.5, r * 3 * sweep, r * 3); ctx.clip();
+      ctx.strokeStyle = rgba(REG.flat, 0.5 * sweep); ctx.lineWidth = 1;
+      for (var g = -6; g <= 6; g++) {
+        ctx.beginPath(); ctx.moveTo(cx + g * r * 0.24, cy - r * 1.5); ctx.lineTo(cx + g * r * 0.24, cy + r * 1.5); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(cx - r * 1.5, cy + g * r * 0.24); ctx.lineTo(cx + r * 1.5, cy + g * r * 0.24); ctx.stroke();
+      }
+      ctx.restore();
+
+      // the rail line: perfectly straight, ignoring the terrain
+      if (drain > 0.15) {
+        ctx.strokeStyle = rgba(REG.flat, 0.85); ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(cx - r * 1.6, cy + r * 0.35);
+        ctx.lineTo(cx - r * 1.6 + r * 3.2 * ease(clamp((drain - 0.15) * 1.6, 0, 1)), cy + r * 0.35);
+        ctx.stroke();
+      }
+      if (drain > 0.9) { ctx.fillStyle = "rgba(124,129,132,.05)"; ctx.fillRect(0, 0, W, H); }
+    } },
+
+  /* 8 ─ Halloway. the viewer opens the window. */
+  { t: "Halloway", reg: "flat", dur: 0, hold: true, line: "",
+    prompt: "Open the window",
+    draw: function (p, t, s) {
+      var gold = s.gold || 0;
+
+      ctx.fillStyle = "rgba(124,129,132,.05)"; ctx.fillRect(0, 0, W, H);
+      weather("flat", 0, 0, W, H, t, 1 - gold);
+
+      // the town: a flat grey horizon and a few roofs, nothing more
+      var hy = H * 0.66;
+      ctx.strokeStyle = rgba(REG.flat, 0.5 + 0.3 * gold); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(0, hy); ctx.lineTo(W, hy); ctx.stroke();
+      ctx.fillStyle = rgba(REG.flat, 0.16);
+      for (var b = 0; b < 9; b++) {
+        var bw = MIN * (0.035 + (b % 3) * 0.012), bh = MIN * (0.03 + (b % 4) * 0.011);
+        ctx.fillRect(W * 0.5 + (b - 4) * MIN * 0.062 - bw / 2, hy - bh, bw, bh);
+      }
+
+      // the stormbird falls
+      var fall = clamp((t - s.t0) / 2200, 0, 1);
+      if (fall < 1) {
+        var by = -20 + fall * (hy - 20), bx = W * 0.5 + Math.sin(fall * 9) * MIN * 0.05;
+        ctx.strokeStyle = rgba(REG.flat, 0.9); ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(bx - 7, by - 4); ctx.lineTo(bx, by); ctx.lineTo(bx + 7, by - 4);
+        ctx.stroke();
+      }
+
+      if (gold > 0) {
+        var g2 = ctx.createRadialGradient(W / 2, hy, 0, W / 2, hy, MIN * 1.1);
+        g2.addColorStop(0, rgba(REG.myth, 0.30 * gold)); g2.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = g2; ctx.fillRect(0, 0, W, H);
+        weather("wind", 0, 0, W, H, t, gold);
+      }
+    } },
+
+  /* 9 ─ nine hands, one page */
+  { t: "The Last Page", reg: "grieving", dur: 11000, line: "Whoever writes it <em>erases the rest</em>.",
+    draw: function (p, t) {
+      var cx = W / 2, cy = H * 0.46, pw = MIN * 0.13, ph = pw * 1.34;
+      var keys = ["myth", "held", "running", "grieving", "flat", "held", "running", "grieving", "myth"];
+
+      // one of the nine reaches in, touches it, and floods everything
+      var cycle = 2600, which = Math.floor((t / cycle)) % 9, ph2 = ((t % cycle) / cycle);
+      var reach = ease(clamp(ph2 * 2, 0, 1));
+      var flood = ph2 > 0.5 ? ease(clamp((ph2 - 0.5) * 3, 0, 1)) * (1 - ease(clamp((ph2 - 0.78) * 4.5, 0, 1))) : 0;
+      var col = REG[keys[which]];
+
+      if (flood > 0) { ctx.fillStyle = rgba(col, 0.20 * flood); ctx.fillRect(0, 0, W, H); }
+
+      for (var k = 0; k < 9; k++) {
+        var ang = (k / 9) * Math.PI * 2 - Math.PI / 2;
+        var isIt = k === which;
+        var dist = MIN * (isIt ? 0.34 - 0.20 * reach : 0.34);
+        var hx = cx + Math.cos(ang) * dist, hy2 = cy + Math.sin(ang) * dist;
+        var dim = flood > 0.1 && !isIt ? (1 - flood) : 1;
+        ctx.strokeStyle = rgba(REG[keys[k]], (isIt ? 0.95 : 0.34) * dim);
+        ctx.lineWidth = isIt ? 1.8 : 1;
+        ctx.beginPath();
+        ctx.moveTo(hx, hy2);
+        ctx.lineTo(cx + Math.cos(ang) * MIN * 0.10, cy + Math.sin(ang) * MIN * 0.10);
+        ctx.stroke();
+        ctx.beginPath(); ctx.arc(hx, hy2, isIt ? 4 : 2.5, 0, 6.29); ctx.stroke();
+      }
+
+      ctx.fillStyle = "rgba(240,237,228," + (0.9 - flood * 0.3) + ")";
+      ctx.fillRect(cx - pw / 2, cy - ph / 2, pw, ph);
+      ctx.strokeStyle = rgba(col, 0.6 * flood); ctx.lineWidth = 2;
+      ctx.strokeRect(cx - pw / 2, cy - ph / 2, pw, ph);
+    } },
+
+  /* 10 ─ given away */
+  { t: "The Answer", reg: "myth", dur: 11000, line: "So he <em>gave it away</em>.",
+    draw: function (p, t) {
+      var cx = W / 2, cy = H * 0.42, r = MIN * 0.23, pw = MIN * 0.12, ph = pw * 1.34;
+      var burst = ease(clamp((p - 0.05) * 2.2, 0, 1));
+      var link  = ease(clamp((p - 0.42) * 1.5, 0, 1));
+      var keys = ["myth", "held", "running", "grieving", "flat", "held", "running", "grieving", "myth"];
+      var i, k, a0, a1, mid, th2, rr;
+
+      // the nine plates return, still apart — the ending does not rejoin them
+      for (k = 0; k < 9; k++) {
+        a0 = (k / 9) * Math.PI * 2; a1 = ((k + 1) / 9) * Math.PI * 2; mid = (a0 + a1) / 2;
+        ctx.save();
+        ctx.translate(Math.cos(mid) * r * 0.85, Math.sin(mid) * r * 0.85);
+        ctx.beginPath(); ctx.moveTo(cx, cy);
+        for (i = 0; i <= 14; i++) {
+          th2 = a0 + (i / 14) * (a1 - a0);
+          rr = POLY[Math.floor((th2 / (Math.PI * 2)) * POLY.length) % POLY.length] * r;
+          ctx.lineTo(cx + Math.cos(th2) * rr, cy + Math.sin(th2) * rr);
+        }
+        ctx.closePath();
+        ctx.strokeStyle = rgba(REG[keys[k]], 0.20 + 0.30 * link);
+        ctx.lineWidth = 1; ctx.stroke();
+        ctx.restore();
+      }
+
+      // but now light crosses between them — a story can be carried
+      if (link > 0) {
+        for (k = 0; k < 9; k++) {
+          var b1 = (k / 9) * Math.PI * 2, b2 = ((k + 2) / 9) * Math.PI * 2;
+          ctx.strokeStyle = rgba(REG.myth, 0.26 * link);
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(cx + Math.cos(b1) * r * 1.1, cy + Math.sin(b1) * r * 1.1);
+          ctx.quadraticCurveTo(cx, cy, cx + Math.cos(b2) * r * 1.1, cy + Math.sin(b2) * r * 1.1);
+          ctx.stroke();
+        }
+      }
+
+      if (burst < 1) {
+        ctx.fillStyle = "rgba(240,237,228," + (0.92 * (1 - burst)) + ")";
+        ctx.fillRect(cx - pw / 2, cy - ph / 2, pw, ph);
+      }
+
+      // a hundred pieces, out to every one of the nine
+      for (i = 0; i < 140; i++) {
+        var w = i % 9;
+        mid = ((w + 0.5) / 9) * Math.PI * 2;
+        var jitter = ((i * 53) % 100) / 100, jr = 0.3 + ((i * 31) % 100) / 100 * 0.95;
+        var ta = mid + (jitter - 0.5) * 0.62;
+        var td = r * jr + r * 0.85;
+        var px = cx + Math.cos(ta) * td * burst, py = cy + Math.sin(ta) * td * burst;
+        var tw = 0.45 + 0.55 * Math.sin(t * 0.0035 + i * 1.7);
+        ctx.fillStyle = rgba(REG[keys[w]], (0.35 + 0.6 * tw) * burst);
+        ctx.fillRect(px, py, 3, 3);
+      }
+
+      weather("myth", 0, 0, W, H, t, burst * 0.8);
+    } }
+  ];
+
+  /* ============================================================
+     ENGINE
+     ============================================================ */
+  // virtual clock: advances only while playing, so pause actually pauses the
+  // ambient motion too, not just the shot timer
+  var idx = -1, shotT0 = 0, playing = true, state = {}, clockT = 0, lastNow = 0;
+  var elLine = document.getElementById("line"),
+      elBig = document.getElementById("big"),
+      elPrompt = document.getElementById("prompt"),
+      elSlateN = document.getElementById("slate-n"),
+      elSlateT = document.getElementById("slate-t"),
+      elClock = document.getElementById("clock"),
+      elPP = document.getElementById("playpause"),
+      elChaps = document.getElementById("chapters");
+
+  // chapter buttons
+  var chapEls = [];
+  SHOTS.forEach(function (s, i) {
+    var b = document.createElement("button");
+    b.className = "chap"; b.type = "button";
+    b.setAttribute("aria-label", "Shot " + (i + 1) + ": " + s.t);
+    b.addEventListener("click", function () { go(i); });
+    elChaps.appendChild(b); chapEls.push(b);
   });
 
-  /* ---------- adaptive quality ----------
-     Measured cost of the full-screen `mix-blend-mode: overlay` grain: it must
-     re-read the backdrop every frame while the page scrolls under it. Free on a
-     GPU, a whole frame in software rasterisation at 2x DPR. So: sample real
-     scrolling frames, and shed the expensive layers if we're missing vsync.
-     Smooth beats pretty — the brief was smooth.                             */
-  var qSample = [], qLast = 0, qPrevY = -1, qTier = 0, qBad = 0, qStart = 0;
-
-  function setTier(n) {
-    if (n <= qTier) return;                // quality only ever drops, never oscillates
-    qTier = n;
-    var g = document.getElementById("grain");
-    if (n >= 1) { g.style.mixBlendMode = "normal"; g.style.opacity = ".03"; }
-    if (n >= 2) { g.style.display = "none"; }
-    parts.length = Math.max(24, Math.round(parts.length / (n >= 2 ? 3 : 2)));
-    root.setAttribute("data-quality", "tier" + n);
+  function setLine(html) {
+    // words are split into spans for the stagger. `html` is an authored literal
+    // from SHOTS above — never external input. Only <em> is honoured, by building
+    // real elements; nothing is parsed as markup.
+    while (elLine.firstChild) elLine.removeChild(elLine.firstChild);
+    elLine.classList.remove("is-on");
+    if (!html) return;
+    var parts = html.split(/(<em>|<\/em>)/), emph = false, wi = 0;
+    parts.forEach(function (chunk) {
+      if (chunk === "<em>") { emph = true; return; }
+      if (chunk === "</em>") { emph = false; return; }
+      chunk.split(/(\s+)/).forEach(function (word) {
+        if (!word) return;
+        if (/^\s+$/.test(word)) { elLine.appendChild(document.createTextNode(" ")); return; }
+        var host = elLine;
+        if (emph) { var em = document.createElement("em"); elLine.appendChild(em); host = em; }
+        var sp = document.createElement("span");
+        sp.textContent = word;
+        sp.style.transitionDelay = (wi++ * 0.07) + "s";
+        host.appendChild(sp);
+      });
+    });
+    requestAnimationFrame(function () { elLine.classList.add("is-on"); });
   }
 
-  // Rolling, continuous — a one-shot sample taken over the cheap opening acts
-  // would conclude "fine" and never re-check the expensive ones.
-  function qualityTick(t) {
-    if (qTier >= 2) return;
-    if (!qStart) qStart = t;
-    // The cold open's own animations make the first seconds unrepresentative —
-    // sampling them would tier a perfectly healthy machine down to nothing.
-    if (t - qStart < 2500) { qLast = t; qPrevY = scrollY; return; }
+  function go(i) {
+    idx = (i + SHOTS.length) % SHOTS.length;
+    var s = SHOTS[idx];
+    state = { drag: 0, gold: 0, t0: clockT, done: false };
+    shotT0 = clockT;
 
-    if (scrollY !== qPrevY) {              // only measure frames that actually scrolled
-      if (qLast) qSample.push(t - qLast);
-      qPrevY = scrollY;
-    }
-    qLast = t;
+    root.style.setProperty("--acc", HEX[s.reg]);
+    elSlateN.textContent = (idx + 1 < 10 ? "0" : "") + (idx + 1);
+    elSlateT.textContent = s.t;
+    elClock.textContent = (idx + 1 < 10 ? "0" : "") + (idx + 1) + " / 10";
+    setLine(s.line);
+    elBig.classList.remove("is-on");
+    seedParticles(reduced ? 40 : Math.min(150, Math.round((W * H) / 12000)));
 
-    if (qSample.length >= 50) {
-      qSample.sort(function (a, b) { return a - b; });
-      var med = qSample[25];
-      // one bad window is a hiccup; two in a row is a slow device. Step down
-      // one tier at a time rather than stripping everything at once.
-      if (med > 21) { if (++qBad >= 2) { setTier(qTier + 1); qBad = 0; } }
-      else qBad = 0;
-      qSample.length = 0;
+    chapEls.forEach(function (c, ci) {
+      c.classList.toggle("is-past", ci < idx);
+      if (ci !== idx) c.style.setProperty("--p", ci < idx ? 1 : 0);
+    });
+
+    if (s.prompt) {
+      elPrompt.textContent = s.prompt;
+      elPrompt.classList.add("is-on");
+      cv.className = idx === 2 ? "is-grab" : "";
+    } else {
+      elPrompt.classList.remove("is-on");
+      cv.className = "";
     }
   }
 
-  function loop(t) {
-    if (!running) return;
-    qualityTick(t);
+  function next() { go(idx + 1); }
 
-    // ---- reads first, writes after: never interleave, or every frame reflows ----
-    var shardProg = 0, shardTop = 0;
-    if (shardOn) {
-      var r = shardCv.getBoundingClientRect();
-      var p = 1 - Math.max(0, Math.min(1, (r.bottom - window.innerHeight * 0.4) / Math.max(1, r.height)));
-      shardProg = reduced ? 0.75 : Math.max(0, Math.min(1, p * 1.5));
-      shardTop = r.top;
-    }
-
-    // ---- writes ----
-    railFill.style.transform = "scaleY(" + Math.min(1, scrollY / maxScroll) + ")";
-    if (!reduced) draw(t);
-    if (shardOn) drawShards(shardProg, shardTop);
-
-    requestAnimationFrame(loop);
-  }
-
-  function onResize() { sizeFx(); measure(); if (shardOn) sizeShards(); }
-  window.addEventListener("resize", onResize, { passive: true });
-  sizeFx();
-  measure();
-  requestAnimationFrame(loop);
-
-  /* ============================================================
-     THE TEAR — the reader has to commit the act
-     ============================================================ */
-  (function tear() {
-    var stage = document.getElementById("tearstage"),
-        L = document.getElementById("leafL"), R = document.getElementById("leafR"),
-        btn = document.getElementById("tearbtn"),
-        after = document.getElementById("tearafter"),
-        cv = document.getElementById("tearfx"), tctx = cv.getContext("2d"),
-        prog = 0, dragging = false, startX = 0, done = false, fibres = [], fibreRAF = 0;
-
-    function sizeTearFx() {
-      var r = cv.getBoundingClientRect();
-      cv.width = Math.floor(r.width * DPR); cv.height = Math.floor(r.height * DPR);
-      tctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-    }
-
-    function apply(p) {
-      var e = p * p * (3 - 2 * p);                   // smoothstep — paper resists, then gives
-      L.style.transform = "translate3d(" + (-e * 46) + "%,0,0) rotate(" + (-e * 5.5) + "deg)";
-      R.style.transform = "translate3d(" + ( e * 46) + "%,0,0) rotate(" + ( e * 5.5) + "deg)";
-      L.style.opacity = R.style.opacity = String(1 - e * 0.55);
-    }
-
-    function burst() {
-      sizeTearFx();
-      var w = cv.getBoundingClientRect().width, h = cv.getBoundingClientRect().height;
-      fibres.length = 0;
-      for (var i = 0; i < 70; i++) {
-        fibres.push({ x: w / 2, y: h * (0.2 + Math.random() * 0.6),
-                      vx: (Math.random() - 0.5) * 7, vy: (Math.random() - 0.5) * 3.2 - 0.6,
-                      a: 1, r: 0.6 + Math.random() * 1.6 });
-      }
-      cancelAnimationFrame(fibreRAF);
-      (function step() {
-        tctx.clearRect(0, 0, w, h);
-        var alive = false;
-        for (var i = 0; i < fibres.length; i++) {
-          var f = fibres[i];
-          f.x += f.vx; f.y += f.vy; f.vy += 0.09; f.a -= 0.017;
-          if (f.a <= 0) continue;
-          alive = true;
-          tctx.fillStyle = "rgba(226,220,203," + f.a.toFixed(3) + ")";
-          tctx.fillRect(f.x, f.y, f.r, f.r * 2.4);
-        }
-        if (alive) fibreRAF = requestAnimationFrame(step); else tctx.clearRect(0, 0, w, h);
+  /* ---------- shot 3: drag to tear ---------- */
+  var dragging = false, dragX = 0;
+  cv.addEventListener("pointerdown", function (e) {
+    if (idx !== 2 || state.done) return;
+    dragging = true; dragX = e.clientX; cv.className = "is-grabbing";
+    try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  cv.addEventListener("pointermove", function (e) {
+    if (!dragging) return;
+    state.drag = clamp(Math.abs(e.clientX - dragX) / (W * 0.22), 0, 1);
+    if (state.drag >= 1) finishTear();
+  });
+  function releaseDrag() {
+    if (!dragging) return;
+    dragging = false; cv.className = state.done ? "" : "is-grab";
+    if (!state.done) {
+      var from = state.drag, t0 = performance.now();
+      (function back() {
+        var k = clamp((performance.now() - t0) / 380, 0, 1);
+        state.drag = from * (1 - k);
+        if (k < 1) requestAnimationFrame(back);
       })();
     }
+  }
+  cv.addEventListener("pointerup", releaseDrag);
+  cv.addEventListener("pointercancel", releaseDrag);
 
-    function complete() {
-      if (done) return;
-      done = true; prog = 1;
-      stage.classList.add("is-torn");
-      stage.classList.remove("is-dragging");
-      if (!reduced) burst();
-      apply(1);
-      btn.disabled = true;
-      btn.textContent = "Torn";
-      after.classList.add("is-on");
-    }
+  function finishTear() {
+    if (state.done) return;
+    state.done = true; state.drag = 1; dragging = false;
+    cv.className = "";
+    elPrompt.classList.remove("is-on");
+    setTimeout(function () { if (idx === 2) next(); }, 2400);
+  }
 
-    stage.addEventListener("pointerdown", function (ev) {
-      if (done) return;
-      dragging = true; startX = ev.clientX;
-      stage.classList.add("is-dragging");     // promote only while it's moving
-      try { stage.setPointerCapture(ev.pointerId); } catch (e) {}
-    });
-    stage.addEventListener("pointermove", function (ev) {
-      if (!dragging || done) return;
-      var w = stage.getBoundingClientRect().width;
-      prog = Math.max(0, Math.min(1, Math.abs(ev.clientX - startX) / (w * 0.55)));
-      apply(prog);
-      if (prog >= 1) { dragging = false; complete(); }
-    });
-    function release() {
-      if (!dragging || done) return;
-      dragging = false;
-      var from = prog, t0 = performance.now();
-      (function back(t) {
-        var k = Math.min(1, (t - t0) / 420);
-        apply(from * (1 - k));
-        if (k < 1) requestAnimationFrame(back);
-        else { prog = 0; stage.classList.remove("is-dragging"); }
-      })(performance.now());
-    }
-    stage.addEventListener("pointerup", release);
-    stage.addEventListener("pointercancel", release);
-    btn.addEventListener("click", complete);
-    window.addEventListener("resize", sizeTearFx, { passive: true });
-  })();
+  /* ---------- shot 8: the nine seconds ---------- */
+  function openWindow() {
+    if (state.done) return;
+    state.done = true;
+    elPrompt.classList.remove("is-on");
+    elBig.classList.add("is-on");
+    var t0 = performance.now();
+    (function tick() {
+      var el = (performance.now() - t0) / 1000;
+      state.gold = el < 9 ? Math.min(1, el / 0.6) : Math.max(0, 1 - (el - 9) / 1.2);
+      elBig.textContent = String(Math.max(0, Math.ceil(9 - el)));
+      root.style.setProperty("--acc", el < 9.6 ? HEX.myth : HEX.flat);
+      if (el < 11) requestAnimationFrame(tick);
+      else {
+        elBig.classList.remove("is-on");
+        setLine("Then it went grey again.");
+        setTimeout(function () { if (idx === 7) next(); }, 3200);
+      }
+    })();
+  }
 
-  /* ============================================================
-     NINE SECONDS — real time, rAF-clocked, no interval drift
-     ============================================================ */
-  (function nineSeconds() {
-    var btn   = document.getElementById("ninebtn"),
-        count = document.getElementById("count"),
-        note  = document.getElementById("ninenote"),
-        layer = document.getElementById("floodlayer"),
-        num   = count.firstChild,
-        busy  = false;
+  elPrompt.addEventListener("click", function () {
+    if (idx === 7) openWindow();
+    else if (idx === 2) finishTear();
+  });
 
-    btn.addEventListener("click", function () {
-      if (busy) return;
-      busy = true;
-      btn.disabled = true;
-      note.textContent = "";
-      layer.classList.add("is-on");
-      count.classList.add("is-live");
-      windMode = 1;
-      regLock = true;
-      setRegister("myth", true);   // gold returns — the One Shore's sky, for nine seconds
+  /* ---------- transport ---------- */
+  function setPlaying(v) {
+    playing = v;
+    elPP.dataset.s = v ? "pause" : "play";
+    elPP.setAttribute("aria-label", v ? "Pause" : "Play");
+  }
+  elPP.addEventListener("click", function () { setPlaying(!playing); });
+  window.addEventListener("keydown", function (e) {
+    if (e.key === " ") { e.preventDefault(); setPlaying(!playing); }
+    else if (e.key === "ArrowRight") go(idx + 1);
+    else if (e.key === "ArrowLeft") go(idx - 1);
+  });
 
-      var t0 = performance.now();
-      (function tick(t) {
-        var left = 9 - (t - t0) / 1000;
-        if (left > 0) {
-          num.nodeValue = String(Math.ceil(left));
-          requestAnimationFrame(tick);
-        } else {
-          num.nodeValue = "0";
-          windMode = 0;
-          layer.classList.remove("is-on");
-          count.classList.remove("is-live");
-          regLock = false;
-          setRegister(observedReg, true);   // and it drains back to whatever the sky actually is
-          note.textContent =
-            "Then it went grey again. By evening the adults of Halloway had agreed not to discuss it. " +
-            "Kavi kept the scrap of paper, and that night he said the sentence that gets him killed nine times " +
-            "over the course of this game: there's more of it, there's more of it somewhere.";
-          setTimeout(function () {
-            num.nodeValue = "9";
-            btn.disabled = false;
-            btn.textContent = "Open it again";
-            busy = false;
-          }, 1400);
-        }
-      })(performance.now());
-    });
-  })();
+  /* ---------- resize + loop ---------- */
+  function size() {
+    DPR = Math.min(window.devicePixelRatio || 1, 1.5);
+    W = window.innerWidth; H = window.innerHeight; MIN = Math.min(W, H);
+    cv.width = Math.floor(W * DPR); cv.height = Math.floor(H * DPR);
+    cv.style.width = W + "px"; cv.style.height = H + "px";
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener("resize", function () { size(); seedParticles(P.length || 90); }, { passive: true });
 
+  var alive = true;
+  document.addEventListener("visibilitychange", function () {
+    alive = !document.hidden;
+    if (alive) { lastNow = 0; requestAnimationFrame(frame); }   // no giant dt on return
+  });
+
+  function frame(now) {
+    if (!alive) return;
+    if (!lastNow) lastNow = now;
+    var dt = Math.min(now - lastNow, 50);      // clamp so a stall never skips a shot
+    lastNow = now;
+    if (playing) clockT += dt;
+
+    var s = SHOTS[idx];
+    var p = s.hold ? 1 : clamp((clockT - shotT0) / s.dur, 0, 1);
+
+    ctx.fillStyle = "#08090B";
+    ctx.fillRect(0, 0, W, H);
+    s.draw(p, clockT, state);
+
+    chapEls[idx].style.setProperty("--p", s.hold ? (state.done ? 1 : 0.5) : p);
+    if (playing && !s.hold && p >= 1) next();
+    requestAnimationFrame(frame);
+  }
+
+  size();
+  go(0);
+  requestAnimationFrame(frame);
 })();
 </script>

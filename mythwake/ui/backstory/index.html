@@ -337,6 +337,26 @@ body {
     ctx.restore();
   }
 
+  /* The nine, as a 3x3 of skies. Shots 5, 9 and 10 all draw this same grid:
+     shot 5 introduces them, shot 9 erases eight of them, shot 10 gives them
+     all back. The repetition is the argument. */
+  var KINDS  = ["held", "running", "grieving", "dust", "snow", "myth", "flat", "grieving", "held"];
+  var GNAMES = ["WALL-COUNTRY", "THE FIELD", "GREEN THROAT", "HIGH SONG", "VASKAYA", "STAR-ROAD", "SETTLED", "THE DEEP", "THE EDGE"];
+  var GCOLS  = [REG.held, REG.running, REG.grieving, REG.myth, REG.grieving, REG.myth, REG.flat, REG.grieving, REG.held];
+
+  function grid() {
+    var gw = Math.min(W * 0.19, H * 0.17), gh = gw * 1.06, gap = gw * 0.11;
+    var tw = gw * 3 + gap * 2, th = gh * 3 + gap * 2;
+    var ox = W / 2 - tw / 2, oy = H * 0.42 - th / 2;
+    return {
+      gw: gw, gh: gh, gap: gap, tw: tw, th: th, ox: ox, oy: oy,
+      kinds: KINDS, names: GNAMES, cols: GCOLS,
+      cell: function (i) {
+        return { x: ox + (i % 3) * (gw + gap), y: oy + Math.floor(i / 3) * (gh + gap), w: gw, h: gh };
+      }
+    };
+  }
+
   /* ============================================================
      THE SHOTS
      ============================================================ */
@@ -469,36 +489,27 @@ body {
   /* 5 ─ nine weathers. the brief, literally. */
   { t: "Nine Weathers", reg: "running", dur: 9500, line: "Each remembers a <em>different sky</em>.",
     draw: function (p, t) {
-      var kinds = ["held", "running", "grieving", "dust", "snow", "myth", "flat", "grieving", "held"];
-      var names = ["WALL-COUNTRY", "THE FIELD", "GREEN THROAT", "HIGH SONG", "VASKAYA", "STAR-ROAD", "SETTLED", "THE DEEP", "THE EDGE"];
-      var cols  = [REG.held, REG.running, REG.grieving, REG.myth, REG.grieving, REG.myth, REG.flat, REG.grieving, REG.held];
-
-      // sized off both axes, and capped so the bottom row's labels never
-      // collide with the caption
-      var gw = Math.min(W * 0.19, H * 0.17), gh = gw * 1.06, gap = gw * 0.11;
-      var tw = gw * 3 + gap * 2, th = gh * 3 + gap * 2;
-      var ox = W / 2 - tw / 2, oy = H * 0.42 - th / 2;
-
+      var G = grid();
       for (var i = 0; i < 9; i++) {
         // fade + settle, never grow by height — that would break the grid mid-reveal
         var f = ease(clamp(p * 4.8 - i * 0.13, 0, 1));
         if (f <= 0) continue;
-        var cxx = ox + (i % 3) * (gw + gap), cyy = oy + Math.floor(i / 3) * (gh + gap);
-        var mx = cxx + gw / 2, my = cyy + gh / 2, sc = 0.93 + 0.07 * f;
+        var c = G.cell(i);
+        var mx = c.x + c.w / 2, my = c.y + c.h / 2, sc = 0.93 + 0.07 * f;
 
         ctx.save();
         ctx.globalAlpha = f;
         ctx.translate(mx, my); ctx.scale(sc, sc); ctx.translate(-mx, -my);
 
         ctx.fillStyle = "rgba(255,255,255,.032)";
-        ctx.fillRect(cxx, cyy, gw, gh);
-        weather(kinds[i], cxx, cyy, gw, gh, t + i * 900, 1);
-        ctx.strokeStyle = rgba(cols[i], 0.5);
-        ctx.lineWidth = 1; ctx.strokeRect(cxx, cyy, gw, gh);
+        ctx.fillRect(c.x, c.y, c.w, c.h);
+        weather(G.kinds[i], c.x, c.y, c.w, c.h, t + i * 900, 1);
+        ctx.strokeStyle = rgba(G.cols[i], 0.5);
+        ctx.lineWidth = 1; ctx.strokeRect(c.x, c.y, c.w, c.h);
 
         ctx.font = "9px ui-monospace, Menlo, monospace";
         ctx.fillStyle = "rgba(228,224,214,.42)"; ctx.textAlign = "left";
-        ctx.fillText(names[i], cxx, cyy + gh + 14);
+        ctx.fillText(G.names[i], c.x, c.y + c.h + 14);
         ctx.restore();
       }
     } },
@@ -608,99 +619,120 @@ body {
       }
     } },
 
-  /* 9 ─ nine hands, one page */
-  { t: "The Last Page", reg: "grieving", dur: 11000, line: "Whoever writes it <em>erases the rest</em>.",
+  /* 9 ─ one hand writes; the other eight stop having been true.
+         Deliberately reuses shot 5's nine panels so the loss is legible:
+         these are the same nine skies the viewer just met. */
+  { t: "If One Writes", reg: "grieving", dur: 13000, line: "Write it, and the other eight <em>were never true</em>.",
     draw: function (p, t) {
-      var cx = W / 2, cy = H * 0.46, pw = MIN * 0.13, ph = pw * 1.34;
-      var keys = ["myth", "held", "running", "grieving", "flat", "held", "running", "grieving", "myth"];
+      var G = grid(), i, k;
+      var kinds = G.kinds, cols = G.cols;
 
-      // one of the nine reaches in, touches it, and floods everything
-      var cycle = 2600, which = Math.floor((t / cycle)) % 9, ph2 = ((t % cycle) / cycle);
-      var reach = ease(clamp(ph2 * 2, 0, 1));
-      var flood = ph2 > 0.5 ? ease(clamp((ph2 - 0.5) * 3, 0, 1)) * (1 - ease(clamp((ph2 - 0.78) * 4.5, 0, 1))) : 0;
-      var col = REG[keys[which]];
+      // a slow loop: one panel is chosen, it writes, the rest blank out
+      var cycle = 4200, ph2 = (t % cycle) / cycle, which = Math.floor(t / cycle) % 9;
+      var write = ease(clamp((ph2 - 0.25) * 2.6, 0, 1));
+      var back  = ease(clamp((ph2 - 0.86) * 7, 0, 1));
+      var erase = write * (1 - back);
 
-      if (flood > 0) { ctx.fillStyle = rgba(col, 0.20 * flood); ctx.fillRect(0, 0, W, H); }
-
-      for (var k = 0; k < 9; k++) {
-        var ang = (k / 9) * Math.PI * 2 - Math.PI / 2;
-        var isIt = k === which;
-        var dist = MIN * (isIt ? 0.34 - 0.20 * reach : 0.34);
-        var hx = cx + Math.cos(ang) * dist, hy2 = cy + Math.sin(ang) * dist;
-        var dim = flood > 0.1 && !isIt ? (1 - flood) : 1;
-        ctx.strokeStyle = rgba(REG[keys[k]], (isIt ? 0.95 : 0.34) * dim);
-        ctx.lineWidth = isIt ? 1.8 : 1;
-        ctx.beginPath();
-        ctx.moveTo(hx, hy2);
-        ctx.lineTo(cx + Math.cos(ang) * MIN * 0.10, cy + Math.sin(ang) * MIN * 0.10);
-        ctx.stroke();
-        ctx.beginPath(); ctx.arc(hx, hy2, isIt ? 4 : 2.5, 0, 6.29); ctx.stroke();
-      }
-
-      ctx.fillStyle = "rgba(240,237,228," + (0.9 - flood * 0.3) + ")";
-      ctx.fillRect(cx - pw / 2, cy - ph / 2, pw, ph);
-      ctx.strokeStyle = rgba(col, 0.6 * flood); ctx.lineWidth = 2;
-      ctx.strokeRect(cx - pw / 2, cy - ph / 2, pw, ph);
-    } },
-
-  /* 10 ─ given away */
-  { t: "The Answer", reg: "myth", dur: 11000, line: "So he <em>gave it away</em>.",
-    draw: function (p, t) {
-      var cx = W / 2, cy = H * 0.42, r = MIN * 0.23, pw = MIN * 0.12, ph = pw * 1.34;
-      var burst = ease(clamp((p - 0.05) * 2.2, 0, 1));
-      var link  = ease(clamp((p - 0.42) * 1.5, 0, 1));
-      var keys = ["myth", "held", "running", "grieving", "flat", "held", "running", "grieving", "myth"];
-      var i, k, a0, a1, mid, th2, rr;
-
-      // the nine plates return, still apart — the ending does not rejoin them
-      for (k = 0; k < 9; k++) {
-        a0 = (k / 9) * Math.PI * 2; a1 = ((k + 1) / 9) * Math.PI * 2; mid = (a0 + a1) / 2;
+      for (i = 0; i < 9; i++) {
+        var c = G.cell(i), isIt = i === which;
         ctx.save();
-        ctx.translate(Math.cos(mid) * r * 0.85, Math.sin(mid) * r * 0.85);
-        ctx.beginPath(); ctx.moveTo(cx, cy);
-        for (i = 0; i <= 14; i++) {
-          th2 = a0 + (i / 14) * (a1 - a0);
-          rr = POLY[Math.floor((th2 / (Math.PI * 2)) * POLY.length) % POLY.length] * r;
-          ctx.lineTo(cx + Math.cos(th2) * rr, cy + Math.sin(th2) * rr);
+        // the eight do not go dark — they go BLANK. never-were, not lost.
+        var gone = isIt ? 0 : erase;
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = "rgba(255,255,255,.032)";
+        ctx.fillRect(c.x, c.y, c.w, c.h);
+        if (gone < 0.98) {
+          ctx.globalAlpha = 1 - gone;
+          weather(kinds[i], c.x, c.y, c.w, c.h, t + i * 900, 1);
         }
-        ctx.closePath();
-        ctx.strokeStyle = rgba(REG[keys[k]], 0.20 + 0.30 * link);
-        ctx.lineWidth = 1; ctx.stroke();
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = isIt
+          ? rgba(cols[i], 0.35 + 0.6 * erase)
+          : "rgba(" + cols[i][0] + "," + cols[i][1] + "," + cols[i][2] + "," + (0.5 * (1 - gone) + 0.06 * gone) + ")";
+        ctx.lineWidth = isIt ? 1.8 : 1;
+        ctx.strokeRect(c.x, c.y, c.w, c.h);
+
+        // the winner's version spreads over the blanked ones
+        if (isIt && erase > 0.1) {
+          ctx.globalAlpha = 0.10 * erase;
+          weather(kinds[i], G.ox, G.oy, G.tw, G.th, t, 1);
+          ctx.globalAlpha = 1;
+        }
+
+        ctx.font = "9px ui-monospace, Menlo, monospace"; ctx.textAlign = "left";
+        ctx.fillStyle = "rgba(228,224,214," + (0.42 * (1 - gone * 0.85)) + ")";
+        ctx.fillText(gone > 0.6 ? "—" : G.names[i], c.x, c.y + c.h + 14);
         ctx.restore();
       }
 
-      // but now light crosses between them — a story can be carried
-      if (link > 0) {
-        for (k = 0; k < 9; k++) {
-          var b1 = (k / 9) * Math.PI * 2, b2 = ((k + 2) / 9) * Math.PI * 2;
-          ctx.strokeStyle = rgba(REG.myth, 0.26 * link);
-          ctx.lineWidth = 1;
+      // the page itself, sitting in the middle of the grid
+      var pw = G.gw * 0.42, ph3 = pw * 1.34;
+      ctx.fillStyle = "rgba(240,237,228,.95)";
+      ctx.fillRect(G.ox + G.tw / 2 - pw / 2, G.oy + G.th / 2 - ph3 / 2, pw, ph3);
+      if (erase > 0.05) {                     // one line of ink, in one hand
+        ctx.strokeStyle = rgba(cols[which], 0.9); ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(G.ox + G.tw / 2 - pw * 0.3, G.oy + G.th / 2);
+        ctx.lineTo(G.ox + G.tw / 2 - pw * 0.3 + pw * 0.6 * erase, G.oy + G.th / 2);
+        ctx.stroke();
+      }
+    } },
+
+  /* 10 ─ given away */
+  { t: "So He Tore It Up", reg: "myth", dur: 12000,
+    line: "A hundred thousand <em>small endings</em> instead.",
+    draw: function (p, t) {
+      // same nine panels as shot 9 — but this time nobody gets erased
+      var G = grid(), i, j;
+      var cx = G.ox + G.tw / 2, cy = G.oy + G.th / 2;
+      var pw = G.gw * 0.42, ph = pw * 1.34;
+      var burst = ease(clamp((p - 0.08) * 2.0, 0, 1));
+      var alive = ease(clamp((p - 0.26) * 1.4, 0, 1));
+
+      for (i = 0; i < 9; i++) {
+        var c = G.cell(i);
+        var land = ease(clamp(burst * 1.35 - (i % 3) * 0.10 - Math.floor(i / 3) * 0.08, 0, 1));
+        ctx.save();
+        ctx.fillStyle = "rgba(255,255,255,.032)";
+        ctx.fillRect(c.x, c.y, c.w, c.h);
+        ctx.globalAlpha = land;                      // each sky comes back on
+        weather(G.kinds[i], c.x, c.y, c.w, c.h, t + i * 900, 1);
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = rgba(G.cols[i], 0.20 + 0.45 * land);
+        ctx.lineWidth = 1; ctx.strokeRect(c.x, c.y, c.w, c.h);
+        ctx.font = "9px ui-monospace, Menlo, monospace"; ctx.textAlign = "left";
+        ctx.fillStyle = "rgba(228,224,214," + (0.12 + 0.30 * land) + ")";
+        ctx.fillText(G.names[i], c.x, c.y + c.h + 14);
+        ctx.restore();
+      }
+
+      // light now crosses between panels: a story can be carried out of its Reach
+      if (alive > 0) {
+        ctx.strokeStyle = rgba(REG.myth, 0.16 * alive); ctx.lineWidth = 1;
+        for (i = 0; i < 9; i++) {
+          var a = G.cell(i), b = G.cell((i + 4) % 9);
           ctx.beginPath();
-          ctx.moveTo(cx + Math.cos(b1) * r * 1.1, cy + Math.sin(b1) * r * 1.1);
-          ctx.quadraticCurveTo(cx, cy, cx + Math.cos(b2) * r * 1.1, cy + Math.sin(b2) * r * 1.1);
+          ctx.moveTo(a.x + a.w / 2, a.y + a.h / 2);
+          ctx.quadraticCurveTo(cx, cy, b.x + b.w / 2, b.y + b.h / 2);
           ctx.stroke();
         }
       }
 
+      // the page, torn into pieces that fly out to every panel
       if (burst < 1) {
-        ctx.fillStyle = "rgba(240,237,228," + (0.92 * (1 - burst)) + ")";
+        ctx.fillStyle = "rgba(240,237,228," + (0.95 * (1 - burst)) + ")";
         ctx.fillRect(cx - pw / 2, cy - ph / 2, pw, ph);
       }
-
-      // a hundred pieces, out to every one of the nine
-      for (i = 0; i < 140; i++) {
-        var w = i % 9;
-        mid = ((w + 0.5) / 9) * Math.PI * 2;
-        var jitter = ((i * 53) % 100) / 100, jr = 0.3 + ((i * 31) % 100) / 100 * 0.95;
-        var ta = mid + (jitter - 0.5) * 0.62;
-        var td = r * jr + r * 0.85;
-        var px = cx + Math.cos(ta) * td * burst, py = cy + Math.sin(ta) * td * burst;
-        var tw = 0.45 + 0.55 * Math.sin(t * 0.0035 + i * 1.7);
-        ctx.fillStyle = rgba(REG[keys[w]], (0.35 + 0.6 * tw) * burst);
-        ctx.fillRect(px, py, 3, 3);
+      for (j = 0; j < 144; j++) {
+        var w = j % 9, cc = G.cell(w);
+        var jx = ((j * 53) % 100) / 100, jy = ((j * 31) % 100) / 100;
+        var tx = cc.x + cc.w * (0.12 + jx * 0.76), ty = cc.y + cc.h * (0.12 + jy * 0.76);
+        var e = ease(clamp(burst * 1.35 - (j % 7) * 0.05, 0, 1));
+        var px = cx + (tx - cx) * e, py = cy + (ty - cy) * e;
+        var tw = 0.45 + 0.55 * Math.sin(t * 0.0035 + j * 1.7);
+        ctx.fillStyle = rgba(G.cols[w], (0.3 + 0.6 * tw) * Math.max(0.25, 1 - e * 0.5));
+        ctx.fillRect(px, py, 2.6, 2.6);
       }
-
-      weather("myth", 0, 0, W, H, t, burst * 0.8);
     } }
   ];
 

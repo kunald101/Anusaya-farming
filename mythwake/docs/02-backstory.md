@@ -177,19 +177,77 @@ killed roughly nine times over the course of the game:
 
 The Page is not a weapon and not a wish. It is **an ending with nothing written on it.**
 
-Its rules, learned the hard way:
+### What writing on it does — the thing everyone gets wrong
 
-1. Whatever is written on it becomes what the world *was always heading toward*. Not the
-   future — the **shape**. It retroactively makes everything consistent with itself.
-2. It can only be written on **once**. The Ninth tore it out precisely because a written
-   ending cannot be unwritten; that is what an ending is.
-3. It has to be written in **a hand** — a specific person's, a specific language's. There
-   is no neutral way to write it. Whoever writes it, writes it *as themselves*, which
-   means every other version of the world becomes a mistake that was corrected.
+**It is not forgetting. It is un-happening.** Hold that distinction; the whole ending
+depends on it.
 
-That third rule is the trap. Every faction that reaches the Page assumes their motive is
-what matters. The motive is irrelevant. The **hand** is the problem. Kindness written in
-one hand still erases eight Reaches.
+Right now the world is nine contradictory versions of one story, all true at once. That
+is only possible because the story has **no ending** — an unfinished account doesn't have
+to be consistent yet. Wall-Country can remember holding the siege while another Reach
+remembers it ending, and both are physically real where they're believed.
+
+**An ending forces consistency.** The moment an ending exists, everything before it must
+lead to that ending. That is simply what an ending *is*. So writing on the Page doesn't
+add a law to the world — it **collapses nine versions into the one version consistent
+with what was written.**
+
+The other eight are not destroyed, and nobody forgets them. They become **things that
+were never true.** The people don't die; they retroactively were always people of the
+surviving version. Their gods were always only stories. Their weather was always ordinary
+weather. A grandmother's song was always a tune that didn't mean anything.
+
+Forgetting means it happened and you lost it. This means **it did not happen**. And nobody
+mourns, because no one is left who remembers there was anything to mourn. That is what
+makes it tempting rather than obviously monstrous — and it is exactly what settling
+(see the Concordat, above) does at small scale. The Page just does it to everything, at
+once, permanently.
+
+### The rules
+
+1. Whatever is written becomes what the world *was always heading toward*. Not the future
+   — the **shape**. Everything before it is retroactively made consistent with it.
+2. It can be written on **once**. The Ninth tore it out precisely because a written ending
+   cannot be unwritten; that is what an ending is.
+3. It must be written in **a hand** — a specific person's, a specific language's.
+
+### Why nobody can write it kindly
+
+You cannot write *"let all nine be true."* A story with nine endings has no ending, which
+is the broken state the world is already in. Any ending is **one** shape.
+
+So the motive is irrelevant. Even Kavi writing *"everyone is free"* would make **Kavi's**
+idea of freedom the only thing anyone had ever wanted, and un-happen eight peoples'
+versions of it. Every faction that reaches the Page assumes their reasons are what matter.
+The **single hand** is the problem.
+
+### Why tearing it up is not a cop-out
+
+The Page's authority comes from being *the last page of one book* — one final word for one
+story. Tear it into a hundred thousand pieces and there is no longer a single ending.
+There are a hundred thousand **small** ones, each only powerful at the scale of what is
+written on it.
+
+A fisherman writes *"my grandmother's song is real."* It becomes true — retroactively,
+consistently — but only that. It does not require the world to reshape around it.
+
+So the world stops needing **one** consistent shape and becomes able to hold many small
+truths that never have to agree globally. That is why crossing becomes possible, why the
+Reaches stay apart, and why the Ceaseless remains: a patchwork has seams.
+
+### The worked example (use this whenever the mechanic needs explaining)
+
+Wall-Country's siege. Three hundred and eleven years, unresolved.
+
+- **The Concordat writes the ending.** The siege resolves. One side always won. Three
+  centuries of holding out becomes a war that was already decided, and everyone who died
+  was always going to. Nobody grieves — nobody remembers it was ever open.
+- **Kavi tears the Page.** The harbourmaster gets a piece and writes what she believes
+  happened. It is true — in her harbour, at her scale. Someone from the other side stands
+  beside her holding a different piece. Both true. They have to look at each other and
+  live with it.
+
+Harder. Better. That's the game.
 
 ## The ending **[SPOILER — see `05-arcs.md` Arc 10 for the full sequence]**
 

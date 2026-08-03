@@ -58,6 +58,21 @@ and braver reason.
 | [`docs/08-cultural-practice.md`](docs/08-cultural-practice.md) | How we work with real living traditions. Non-negotiable. |
 | [`docs/09-production-roadmap.md`](docs/09-production-roadmap.md) | Scope, tech, team, chapter cadence, what to build first |
 | [`docs/10-glossary.md`](docs/10-glossary.md) | Every proper noun in one place |
+| [`SECURITY.md`](SECURITY.md) | Two threat models: the shipped page, and prompt injection in AI-assisted development |
+
+## The backstory UI
+
+[`ui/backstory/index.html`](ui/backstory/index.html) — a scroll-driven cinematic telling of
+the backstory, and the visual-language prototype for the in-game codex.
+
+Ten acts, each graded to the weather register it describes: the page has no fixed accent
+colour, it takes the colour of the sky it's currently talking about. Gold appears exactly
+twice — the One Shore, and the nine seconds in Halloway. Two interactive beats you have to
+commit yourself: **you tear the page out**, and **you open the window** on a real nine-second
+clock.
+
+Self-contained, no external requests, 60fps with adaptive quality scaling.
+Run `ui/check-security.sh` before shipping any change to it.
 
 ## Status
 

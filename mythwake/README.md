@@ -60,6 +60,41 @@ and braver reason.
 | [`docs/10-glossary.md`](docs/10-glossary.md) | Every proper noun in one place |
 | [`SECURITY.md`](SECURITY.md) | Two threat models: the shipped page, and prompt injection in AI-assisted development |
 
+## ▶ Play it — `game/index.html`
+
+**WAKE — Chapter Zero.** The playable vertical slice. Open the file, click *Cast off*.
+Sound on if you can; half the game is in the audio.
+
+> You leave Halloway carrying **six stories**. Five walls of Ceaseless stand between you
+> and the far shore, and no boat passes them. To open one you must **speak a story into
+> it** — and that story is spent. Not from your inventory. From the world. The island it
+> came from goes dark behind you and its voice leaves the soundtrack.
+>
+> **You arrive with exactly one story.** Which one is the whole game.
+
+### Why it's built this way
+
+The thesis of MYTHWAKE is *you cannot keep every story*. A game can't make you feel that
+by telling you. It has to charge you for it. So:
+
+| Design move | What it does to the player |
+| --- | --- |
+| **Six stories, five gates** | Every crossing is a funeral you chose. There is no route where you keep them all. |
+| **The soundtrack thins as you spend** | Each place has its own voice in the audio mix. Burning its story mutes that voice **permanently**. By the last gate the sea is nearly silent, and nobody ever tells you this is happening. |
+| **You can turn back** | *Come about* at any gate, sail back, and hear the story you're about to erase one more time. The game wants you attached before it charges you. |
+| **Weather changes the helm** | Settled water is the slowest and deadest thing in the game (155px where Vaskaya's glide gives 309px). High Song's harmattan drags you 90px sideways. You feel a Reach through your hands before you read its name. |
+| **No death, no fail state** | Nothing here is a skill check. The only difficulty is deciding. |
+
+### Controls
+Hold **mouse / touch** to sail toward the pointer · or **WASD / arrows** ·
+**E** to listen at an island · **Esc** at a gate to come about.
+
+Verified end-to-end in Chromium: full playthrough, all five gates, restart, mobile touch,
+60fps (p95 16.7ms), zero external requests. Run `ui/check-security.sh` before shipping
+changes.
+
+---
+
 ## The backstory UI
 
 [`ui/backstory/index.html`](ui/backstory/index.html) — the backstory as a **sequence of

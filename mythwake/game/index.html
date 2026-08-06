@@ -1,0 +1,878 @@
+<title>WAKE — Chapter Zero</title>
+
+<style>
+/* ============================================================
+   WAKE — Chapter Zero.  A MYTHWAKE vertical slice.
+   You leave Halloway with six stories. Five walls of Ceaseless
+   stand between you and the far shore. Each one costs a story.
+   You arrive with one.
+   Self-contained: no external requests, no markup from strings.
+   ============================================================ */
+
+:root {
+  --ground: #07080A;
+  --ink:    #E6E2D8;
+  --dim:    #82867F;
+  --faint:  #3A3E3E;
+  --acc:    #C89B4A;
+
+  --told:  "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --filed: ui-monospace, "SF Mono", SFMono-Regular, "Roboto Mono", "IBM Plex Mono", Menlo, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--ground); color: var(--ink); font-family: var(--told);
+  overflow: hidden; -webkit-font-smoothing: antialiased;
+  user-select: none; -webkit-user-select: none;
+  touch-action: none;
+}
+
+#sea { position: fixed; inset: 0; z-index: 1; display: block; }
+
+/* ---------- HUD ---------- */
+#hud {
+  position: fixed; inset: 0; z-index: 3; pointer-events: none;
+  padding: clamp(.9rem, 2.4vw, 2rem);
+  display: flex; flex-direction: column; justify-content: space-between;
+}
+.hud-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+
+#place {
+  font-family: var(--filed); font-size: 10px; letter-spacing: .32em;
+  text-transform: uppercase; color: var(--dim);
+}
+#place b { color: var(--acc); font-weight: 400; display: block; margin-top: .35rem; letter-spacing: .28em; }
+
+#dist { font-family: var(--filed); font-size: 10px; letter-spacing: .24em; color: var(--faint); text-align: right; }
+
+#hold { display: flex; flex-direction: column; gap: .5rem; }
+#hold-label { font-family: var(--filed); font-size: 9px; letter-spacing: .3em; text-transform: uppercase; color: var(--faint); }
+#hold-marks { display: flex; gap: 6px; }
+.mark {
+  width: 26px; height: 3px; background: var(--acc); opacity: .9;
+  transition: opacity .8s ease, background .8s ease;
+}
+.mark.spent { opacity: .16; background: var(--dim); }
+
+#helpline { font-family: var(--filed); font-size: 9px; letter-spacing: .22em; color: var(--faint); text-transform: uppercase; }
+
+/* ---------- contextual prompt ---------- */
+#prompt {
+  position: fixed; left: 50%; bottom: 12%; transform: translateX(-50%);
+  z-index: 4; font-family: var(--filed); font-size: 10px; letter-spacing: .3em;
+  text-transform: uppercase; color: var(--ink); border: 1px solid var(--acc);
+  padding: .7rem 1.3rem; opacity: 0; transition: opacity .35s ease; pointer-events: none;
+  background: rgba(7,8,10,.72);
+}
+#prompt.on { opacity: 1; }
+
+/* ---------- overlays ---------- */
+.veil {
+  position: fixed; inset: 0; z-index: 10; display: none;
+  background: rgba(5,6,8,.93);
+  padding: clamp(1.2rem, 5vw, 4rem);
+  flex-direction: column; align-items: center; justify-content: center; text-align: center;
+}
+.veil.on { display: flex; }
+
+.who {
+  font-family: var(--filed); font-size: 10px; letter-spacing: .32em;
+  text-transform: uppercase; color: var(--acc); margin-bottom: 1.6rem;
+}
+.said {
+  font-size: clamp(1.35rem, 3.6vw, 2.6rem); line-height: 1.35; max-width: 22ch;
+  margin: 0; font-style: italic; text-wrap: balance;
+}
+.said span { opacity: 0; transition: opacity .5s ease; }
+.said.on span { opacity: 1; }
+.after {
+  font-family: var(--filed); font-size: 10px; letter-spacing: .28em;
+  text-transform: uppercase; color: var(--dim); margin-top: 2.2rem;
+  opacity: 0; transition: opacity .6s ease;
+}
+.after.on { opacity: 1; }
+
+/* ---------- the gate: choosing what to burn ---------- */
+#gate-title {
+  font-size: clamp(1.3rem, 3.4vw, 2.3rem); font-style: italic; margin: 0 0 .6rem; max-width: 24ch;
+}
+#gate-sub {
+  font-family: var(--filed); font-size: 10px; letter-spacing: .28em; text-transform: uppercase;
+  color: var(--dim); margin: 0 0 2.4rem;
+}
+#choices { display: flex; flex-direction: column; gap: 2px; width: min(620px, 100%); }
+.choice {
+  appearance: none; background: rgba(255,255,255,.026); border: 1px solid rgba(230,226,216,.10);
+  color: var(--ink); font-family: var(--told); font-size: 1rem; text-align: left;
+  padding: .95rem 1.15rem; cursor: pointer; display: flex; gap: 1rem; align-items: baseline;
+  transition: background .22s ease, border-color .22s ease, transform .22s ease;
+}
+.choice:hover, .choice:focus-visible {
+  background: rgba(200,155,74,.14); border-color: var(--acc); outline: none; transform: translateX(4px);
+}
+.choice .k {
+  font-family: var(--filed); font-size: 9px; letter-spacing: .2em; color: var(--acc); flex: none; width: 1.2rem;
+}
+.choice .n { flex: 1; }
+.choice .p { font-family: var(--filed); font-size: 9px; letter-spacing: .18em; color: var(--dim); text-transform: uppercase; }
+.choice.back { background: transparent; border-style: dashed; border-color: rgba(230,226,216,.14); margin-top: 10px; }
+.choice.back:hover, .choice.back:focus-visible { background: rgba(230,226,216,.06); border-color: var(--dim); }
+.choice em { display: block; font-size: .85rem; color: var(--dim); font-style: italic; margin-top: .3rem; }
+
+#warn {
+  font-family: var(--filed); font-size: 9px; letter-spacing: .24em; text-transform: uppercase;
+  color: var(--faint); margin-top: 1.8rem; max-width: 46ch; line-height: 1.9;
+}
+
+/* ---------- title & ending ---------- */
+#title-main {
+  font-family: var(--filed); font-size: clamp(2.2rem, 9vw, 6rem); letter-spacing: .18em; margin: 0;
+}
+#title-sub { font-size: clamp(1rem, 2.4vw, 1.5rem); font-style: italic; color: var(--dim); margin: 1.2rem 0 2.8rem; max-width: 30ch; }
+.btn {
+  appearance: none; background: transparent; color: var(--ink); border: 1px solid var(--acc);
+  font-family: var(--filed); font-size: 10px; letter-spacing: .3em; text-transform: uppercase;
+  padding: .9rem 2rem; cursor: pointer; transition: background .25s ease, color .25s ease;
+}
+.btn:hover, .btn:focus-visible { background: var(--acc); color: var(--ground); outline: none; }
+#title-help {
+  font-family: var(--filed); font-size: 9.5px; letter-spacing: .2em; color: var(--faint);
+  margin-top: 2.6rem; line-height: 2.1; text-transform: uppercase;
+}
+
+#end-kept { font-size: clamp(1.5rem, 4vw, 2.8rem); font-style: italic; max-width: 24ch; margin: 1rem 0 0; }
+#end-who { font-family: var(--filed); font-size: 10px; letter-spacing: .3em; text-transform: uppercase; color: var(--acc); }
+#end-lost {
+  font-family: var(--filed); font-size: 10px; letter-spacing: .2em; color: var(--faint);
+  margin-top: 2.6rem; line-height: 2.3; text-transform: uppercase;
+}
+#end-lost s { color: var(--faint); }
+#end-note { color: var(--dim); font-style: italic; max-width: 34ch; margin: 2.2rem 0 2.6rem; line-height: 1.6; }
+
+@media (prefers-reduced-motion: reduce) {
+  .said span, .after { transition: none; opacity: 1; }
+}
+</style>
+
+<canvas id="sea"></canvas>
+
+<div id="hud">
+  <div class="hud-row">
+    <div id="place">Sailing<b>HALLOWAY</b></div>
+    <div id="dist">SHORE — 0000</div>
+  </div>
+  <div class="hud-row">
+    <div id="hold">
+      <span id="hold-label">In the hold</span>
+      <div id="hold-marks"></div>
+    </div>
+    <div id="helpline">Hold to sail · A/D or ←→ to steer</div>
+  </div>
+</div>
+
+<div id="prompt"></div>
+
+<!-- listening to an island -->
+<div class="veil" id="veil-tell">
+  <p class="who" id="tell-who"></p>
+  <p class="said" id="tell-said"></p>
+  <p class="after" id="tell-after">Press anything to continue</p>
+</div>
+
+<!-- a wall of Ceaseless -->
+<div class="veil" id="veil-gate">
+  <p id="gate-title">The water will not let you through.</p>
+  <p id="gate-sub">Speak a story into it</p>
+  <div id="choices"></div>
+  <p id="warn">Whatever you speak here is spent. It leaves you, and it leaves the world.</p>
+</div>
+
+<!-- title -->
+<div class="veil on" id="veil-title">
+  <h1 id="title-main">WAKE</h1>
+  <p id="title-sub">You leave Halloway carrying six stories. You will not arrive with six.</p>
+  <button class="btn" id="begin" type="button">Cast off</button>
+  <p id="title-help">Hold mouse / touch to sail toward the pointer<br>or W A S D · arrow keys<br>E to listen at an island · sound on, if you can</p>
+</div>
+
+<!-- ending -->
+<div class="veil" id="veil-end">
+  <p id="end-who"></p>
+  <p id="end-kept"></p>
+  <p id="end-note"></p>
+  <p id="end-lost"></p>
+  <button class="btn" id="again" type="button">Sail again</button>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ============================================================
+     WORLD
+     ============================================================ */
+  var CORRIDOR = { x0: 180, x1: 1720 };
+  var START = { x: 950, y: 8700 };
+  var SHORE_Y = 500;
+
+  // Each place has: a sky, a wind, a voice in the audio mix, and one story.
+  var PLACES = [
+    { id: "HALLOWAY",     y0: 9200, y1: 7500, kind: "flat",     wind: [0.000,  0.000], hz: 55.0,
+      isle: [560, 8250],
+      who: "A boy on the breakwater",
+      said: "I asked every single person in this town for a ghost story. Nobody had one. Not one.",
+      name: "The Boy Who Asked" },
+
+    { id: "WALL-COUNTRY", y0: 7500, y1: 6200, kind: "held",     wind: [0.030, -0.004], hz: 82.4,
+      isle: [1360, 6920],
+      who: "The harbourmaster",
+      said: "My grandmother carried water to the front line. So did my mother. So do I.",
+      name: "Three Generations of Water" },
+
+    { id: "THE FIELD",    y0: 6200, y1: 4900, kind: "running",  wind: [-0.010, 0.010], hz: 98.0,
+      isle: [520, 5580],
+      who: "A woman with a chipped spear",
+      said: "Every eighteen days my brother picks the other side. In between, we share a well.",
+      name: "The Well Between" },
+
+    { id: "GREEN THROAT", y0: 4900, y1: 3600, kind: "grieving", wind: [0.006,  0.030], hz: 110.0,
+      isle: [1400, 4280],
+      who: "A cook, waist-deep",
+      said: "She taught me the dish before the water came. The city is down there. I still make it.",
+      name: "Her Grandmother's Dish" },
+
+    { id: "HIGH SONG",    y0: 3600, y1: 2300, kind: "dust",     wind: [-0.040, 0.000], hz: 123.5,
+      isle: [600, 2980],
+      who: "A singer on a floating rock",
+      said: "If we stop singing, the rock falls. I am so tired. I am not stopping.",
+      name: "The Tired Singer" },
+
+    { id: "VASKAYA",      y0: 2300, y1: 900,  kind: "snow",     wind: [0.008, -0.014], hz: 146.8,
+      isle: [1330, 1680],
+      who: "An old woman on the ice",
+      said: "I am the last one who remembers this place. When I go, it goes.",
+      name: "The Last Rememberer" },
+
+    { id: "THE FAR SHORE", y0: 900, y1: -400, kind: "shore",    wind: [0.000, -0.006], hz: 65.4,
+      isle: null, who: "", said: "", name: "" }
+  ];
+
+  // five walls of Ceaseless, at the top edge of the first five places
+  var GATES = [
+    { y: 7500, open: false }, { y: 6200, open: false }, { y: 4900, open: false },
+    { y: 3600, open: false }, { y: 2300, open: false }
+  ];
+
+  var COL = {
+    flat:     [124, 129, 132], held:  [178, 64, 47], running: [138, 127, 181],
+    grieving: [78, 133, 128],  dust:  [200, 155, 74], snow:   [120, 158, 168],
+    shore:    [200, 155, 74]
+  };
+
+  /* ============================================================
+     STATE
+     ============================================================ */
+  var S = {
+    mode: "title",              // title | sail | tell | gate | end
+    boat: { x: START.x, y: START.y, vx: 0, vy: 0, ang: -Math.PI / 2 },
+    cam:  { x: START.x, y: START.y },
+    held: PLACES.slice(0, 6).map(function (p) { return p.id; }),
+    spent: [],
+    nearIsle: null,
+    gateIdx: -1,
+    backedOff: -1,
+    wake: [],
+    t: 0
+  };
+
+  var keys = {}, ptr = { down: false, x: 0, y: 0 };
+  var cv = document.getElementById("sea"), ctx = cv.getContext("2d", { alpha: false });
+  var W = 0, H = 0, DPR = 1;
+
+  function placeById(id) {
+    for (var i = 0; i < PLACES.length; i++) if (PLACES[i].id === id) return PLACES[i];
+    return null;
+  }
+  function placeAt(y) {
+    for (var i = 0; i < PLACES.length; i++) if (y <= PLACES[i].y0 && y > PLACES[i].y1) return PLACES[i];
+    return PLACES[PLACES.length - 1];
+  }
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function rgba(c, a) { return "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + a + ")"; }
+
+  /* ============================================================
+     AUDIO — every place has a voice. Spending a story mutes it forever.
+     All synthesised; nothing is fetched.
+     ============================================================ */
+  var A = { on: false, ctx: null, voices: {}, wind: null, rain: null, master: null };
+
+  function audioInit() {
+    try { audioBuild(); } catch (e) { A.on = false; }   // no audio device must never break the game
+  }
+
+  function audioBuild() {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    var c = new AC();
+    A.ctx = c;
+    A.master = c.createGain(); A.master.gain.value = 0.0; A.master.connect(c.destination);
+
+    // one noise buffer, reused
+    var len = c.sampleRate * 2, buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
+    var last = 0;
+    for (var i = 0; i < len; i++) {
+      var white = Math.random() * 2 - 1;
+      last = (last + 0.02 * white) / 1.02;      // brown-ish: softer, more like water
+      d[i] = last * 3.2;
+    }
+    function noise() { var s = c.createBufferSource(); s.buffer = buf; s.loop = true; s.start(); return s; }
+
+    var wf = c.createBiquadFilter(); wf.type = "bandpass"; wf.frequency.value = 420; wf.Q.value = 0.7;
+    var wg = c.createGain(); wg.gain.value = 0.0;
+    noise().connect(wf); wf.connect(wg); wg.connect(A.master);
+    A.wind = { g: wg, f: wf };
+
+    var rf = c.createBiquadFilter(); rf.type = "highpass"; rf.frequency.value = 1900;
+    var rg = c.createGain(); rg.gain.value = 0.0;
+    noise().connect(rf); rf.connect(rg); rg.connect(A.master);
+    A.rain = { g: rg };
+
+    PLACES.forEach(function (p) {
+      var o = c.createOscillator(); o.type = "triangle"; o.frequency.value = p.hz;
+      var o2 = c.createOscillator(); o2.type = "sine"; o2.frequency.value = p.hz * 2.006;
+      var g = c.createGain(); g.gain.value = 0.0;
+      var lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 900;
+      o.connect(g); o2.connect(g); g.connect(lp); lp.connect(A.master);
+      o.start(); o2.start();
+      A.voices[p.id] = { g: g, alive: true };
+    });
+
+    A.master.gain.linearRampToValueAtTime(0.32, c.currentTime + 2.5);
+    A.on = true;
+  }
+
+  function audioMute(id) {                       // permanent. this is the point.
+    var v = A.voices && A.voices[id];
+    if (!A.on || !v || !v.alive) return;
+    v.alive = false;
+    v.g.gain.cancelScheduledValues(A.ctx.currentTime);
+    v.g.gain.setValueAtTime(v.g.gain.value, A.ctx.currentTime);
+    v.g.gain.linearRampToValueAtTime(0.0001, A.ctx.currentTime + 3.4);
+  }
+
+  function audioSpend() {                        // the sound of a story going out
+    if (!A.on) return;
+    var c = A.ctx, o = c.createOscillator(), g = c.createGain();
+    o.type = "sine"; o.frequency.setValueAtTime(320, c.currentTime);
+    o.frequency.exponentialRampToValueAtTime(48, c.currentTime + 1.6);
+    g.gain.setValueAtTime(0.0001, c.currentTime);
+    g.gain.linearRampToValueAtTime(0.22, c.currentTime + 0.05);
+    g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + 1.9);
+    o.connect(g); g.connect(A.master); o.start(); o.stop(c.currentTime + 2);
+  }
+
+  function audioChime() {
+    if (!A.on) return;
+    var c = A.ctx, o = c.createOscillator(), g = c.createGain();
+    o.type = "sine"; o.frequency.value = 660;
+    g.gain.setValueAtTime(0.0001, c.currentTime);
+    g.gain.linearRampToValueAtTime(0.10, c.currentTime + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + 1.1);
+    o.connect(g); g.connect(A.master); o.start(); o.stop(c.currentTime + 1.2);
+  }
+
+  function audioUpdate(place, speed) {
+    if (!A.on) return;
+    var now = A.ctx.currentTime, k = place.kind;
+    var windAmt = k === "flat" ? 0.012 : k === "dust" ? 0.16 : k === "running" ? 0.10 : 0.06;
+    var rainAmt = k === "grieving" ? 0.10 : k === "held" ? 0.05 : k === "snow" ? 0.02 : 0.0;
+    A.wind.g.gain.setTargetAtTime(windAmt + speed * 0.012, now, 0.6);
+    A.wind.f.frequency.setTargetAtTime(340 + speed * 90, now, 0.6);
+    A.rain.g.gain.setTargetAtTime(rainAmt, now, 0.8);
+
+    // each surviving voice swells as you near its island
+    PLACES.forEach(function (p) {
+      var v = A.voices[p.id];
+      if (!v || !v.alive) return;
+      var base = (p === place) ? 0.055 : 0.014;
+      if (p.isle) {
+        var dx = S.boat.x - p.isle[0], dy = S.boat.y - p.isle[1];
+        var d = Math.sqrt(dx * dx + dy * dy);
+        if (d < 900) base += (1 - d / 900) * 0.085;
+      }
+      v.g.gain.setTargetAtTime(base, now, 0.7);
+    });
+  }
+
+  /* ============================================================
+     INPUT
+     ============================================================ */
+  window.addEventListener("keydown", function (e) {
+    keys[e.key.toLowerCase()] = true;
+    if (S.mode === "tell") { closeTell(); e.preventDefault(); return; }
+    if (S.mode === "gate") {
+      if (e.key === "Escape") { turnBack(); return; }
+      var n = parseInt(e.key, 10);
+      if (n >= 1 && n <= S.held.length) chooseSpend(S.held[n - 1]);
+      return;
+    }
+    if (S.mode === "sail" && (e.key === "e" || e.key === "E") && S.nearIsle) openTell(S.nearIsle);
+    if ([" ", "arrowup", "arrowdown", "arrowleft", "arrowright"].indexOf(e.key.toLowerCase()) >= 0) e.preventDefault();
+  });
+  window.addEventListener("keyup", function (e) { keys[e.key.toLowerCase()] = false; });
+
+  cv.addEventListener("pointerdown", function (e) {
+    ptr.down = true; ptr.x = e.clientX; ptr.y = e.clientY;
+    try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  cv.addEventListener("pointermove", function (e) { ptr.x = e.clientX; ptr.y = e.clientY; });
+  function up() { ptr.down = false; }
+  cv.addEventListener("pointerup", up);
+  cv.addEventListener("pointercancel", up);
+
+  /* ============================================================
+     SIM
+     ============================================================ */
+  function step(dt) {
+    var b = S.boat, place = placeAt(b.y);
+
+    // ---- steering ----
+    var turn = 0;
+    if (keys.a || keys.arrowleft)  turn -= 1;
+    if (keys.d || keys.arrowright) turn += 1;
+    var thrust = (keys.w || keys.arrowup || keys[" "]) ? 1 : 0;
+    if (keys.s || keys.arrowdown) thrust = -0.35;
+
+    if (ptr.down) {                                   // steer toward pointer, sail
+      var wx = ptr.x - W / 2 + S.cam.x, wy = ptr.y - H / 2 + S.cam.y;
+      var want = Math.atan2(wy - b.y, wx - b.x);
+      var diff = Math.atan2(Math.sin(want - b.ang), Math.cos(want - b.ang));
+      turn = clamp(diff * 2.2, -1, 1);
+      thrust = 1;
+    }
+    // she is heavy. ~72 deg/sec — a full about-turn takes about two and a half
+    // seconds, which is what makes committing to a heading feel like a decision.
+    b.ang += turn * 0.021 * dt;
+
+    // ---- weather changes how she handles ----
+    var drag = 0.982, power = 0.115;
+    if (place.kind === "flat")     { drag = 0.972; power = 0.085; }   // settled: dead, sluggish
+    else if (place.kind === "held") { drag = 0.975; power = 0.095; }  // heavy, waterlogged
+    else if (place.kind === "snow") { drag = 0.988; power = 0.105; }  // eerie glide
+
+    b.vx += Math.cos(b.ang) * power * thrust * dt;
+    b.vy += Math.sin(b.ang) * power * thrust * dt;
+    b.vx += place.wind[0] * dt;
+    b.vy += place.wind[1] * dt;
+
+    if (place.kind === "running") {                   // dry lightning shoves you sideways
+      var g = Math.sin(S.t * 0.0021) * Math.sin(S.t * 0.0007);
+      if (g > 0.82) { b.vx += (g - 0.82) * 1.1 * dt; }
+    }
+
+    b.vx *= Math.pow(drag, dt); b.vy *= Math.pow(drag, dt);
+    b.x += b.vx * dt; b.y += b.vy * dt;
+
+    // ---- corridor: the sea pushes you back to the lane ----
+    if (b.x < CORRIDOR.x0) { b.x = CORRIDOR.x0; b.vx += 0.25 * dt; }
+    if (b.x > CORRIDOR.x1) { b.x = CORRIDOR.x1; b.vx -= 0.25 * dt; }
+    if (b.y > START.y + 400) { b.y = START.y + 400; b.vy -= 0.25 * dt; }
+
+    // ---- gates ----
+    for (var i = 0; i < GATES.length; i++) {
+      var G = GATES[i];
+      if (G.open) continue;
+      if (b.y < G.y + 60 && b.y > G.y - 300) {        // pressed against the wall
+        b.y = G.y + 60; if (b.vy < 0) b.vy = 0.06;
+        if (S.mode === "sail" && S.backedOff !== i) openGate(i);
+      }
+      // once you've turned back, the wall leaves you alone until you've really gone
+      if (S.backedOff === i && b.y > G.y + 300) S.backedOff = -1;
+    }
+
+    // ---- islands ----
+    S.nearIsle = null;
+    for (var j = 0; j < PLACES.length; j++) {
+      var p = PLACES[j];
+      if (!p.isle || S.spent.indexOf(p.id) >= 0) continue;
+      var dx = b.x - p.isle[0], dy = b.y - p.isle[1];
+      if (dx * dx + dy * dy < 175 * 175) { S.nearIsle = p; break; }
+    }
+
+    // ---- arrival ----
+    if (b.y < SHORE_Y && S.mode === "sail") openEnd();
+
+    // ---- camera + wake ----
+    S.cam.x += (b.x - S.cam.x) * 0.06 * dt;
+    S.cam.y += (b.y - S.cam.y) * 0.06 * dt;
+    var sp = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
+    if (sp > 0.4 && S.t % 2 < 1) {
+      S.wake.push({ x: b.x - Math.cos(b.ang) * 12, y: b.y - Math.sin(b.ang) * 12, a: 1 });
+      if (S.wake.length > 90) S.wake.shift();
+    }
+    for (var k2 = 0; k2 < S.wake.length; k2++) S.wake[k2].a -= 0.010 * dt;
+
+    audioUpdate(place, sp);
+    updateHud(place);
+  }
+
+  /* ============================================================
+     RENDER
+     ============================================================ */
+  function toS(x, y) { return [x - S.cam.x + W / 2, y - S.cam.y + H / 2]; }
+
+  function draw() {
+    var place = placeAt(S.boat.y), c = COL[place.kind];
+
+    // sea
+    var g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, "#050608");
+    g.addColorStop(1, "rgb(" + Math.round(c[0] * 0.10) + "," + Math.round(c[1] * 0.10) + "," + Math.round(c[2] * 0.12) + ")");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+    // swell
+    ctx.strokeStyle = rgba(c, 0.055); ctx.lineWidth = 1;
+    var off = (S.cam.y * 0.5) % 46;
+    for (var y = -46; y < H + 46; y += 46) {
+      ctx.beginPath();
+      for (var x = 0; x <= W; x += 34) {
+        var yy = y + off + Math.sin((x + S.cam.x * 0.4) * 0.013 + S.t * 0.0016 + y * 0.02) * 5;
+        if (x === 0) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
+      }
+      ctx.stroke();
+    }
+
+    drawWeather(place.kind, c);
+
+    // gates
+    for (var i = 0; i < GATES.length; i++) {
+      var G = GATES[i];
+      var sy = toS(0, G.y)[1];
+      if (sy < -180 || sy > H + 180) continue;
+      var a = G.open ? 0.10 : 0.85;
+      ctx.save();
+      for (var r = 0; r < 26; r++) {
+        var yy2 = sy - 60 + r * 4.6;
+        ctx.strokeStyle = rgba(G.open ? [120, 130, 130] : [235, 230, 220], a * (0.05 + 0.09 * Math.abs(Math.sin(r * 0.7 + S.t * 0.004))));
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        for (var x2 = 0; x2 <= W; x2 += 26) {
+          var wob = Math.sin(x2 * 0.021 + S.t * 0.006 + r * 0.9) * (G.open ? 3 : 11);
+          if (x2 === 0) ctx.moveTo(x2, yy2 + wob); else ctx.lineTo(x2, yy2 + wob);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // islands
+    for (var j = 0; j < PLACES.length; j++) {
+      var p = PLACES[j];
+      if (!p.isle) continue;
+      var s = toS(p.isle[0], p.isle[1]);
+      if (s[0] < -260 || s[0] > W + 260 || s[1] < -260 || s[1] > H + 260) continue;
+      var dead = S.spent.indexOf(p.id) >= 0;
+      var pc = dead ? [90, 94, 96] : COL[p.kind];
+
+      if (!dead) {                                     // a lit place breathes
+        var gg = ctx.createRadialGradient(s[0], s[1], 0, s[0], s[1], 190);
+        gg.addColorStop(0, rgba(pc, 0.16 + 0.04 * Math.sin(S.t * 0.002 + j)));
+        gg.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = gg; ctx.fillRect(s[0] - 190, s[1] - 190, 380, 380);
+      }
+
+      ctx.strokeStyle = rgba(pc, dead ? 0.28 : 0.9); ctx.lineWidth = dead ? 1 : 1.6;
+      ctx.beginPath();
+      for (var v = 0; v <= 14; v++) {
+        var th = (v / 14) * Math.PI * 2;
+        var rr = 30 + Math.sin(th * 3 + j) * 8 + Math.sin(th * 5 - j) * 4;
+        var px = s[0] + Math.cos(th) * rr, py = s[1] + Math.sin(th) * rr * 0.7;
+        if (v === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath(); ctx.stroke();
+
+      ctx.font = "9px ui-monospace, Menlo, monospace"; ctx.textAlign = "center";
+      ctx.fillStyle = dead ? "rgba(140,144,146,.34)" : rgba(pc, 0.75);
+      ctx.fillText(dead ? "— quiet —" : p.id, s[0], s[1] + 54);
+    }
+
+    // wake
+    for (var k = 0; k < S.wake.length; k++) {
+      var w = S.wake[k];
+      if (w.a <= 0) continue;
+      var ws = toS(w.x, w.y);
+      ctx.fillStyle = "rgba(226,222,212," + (w.a * 0.20) + ")";
+      ctx.fillRect(ws[0] - 1.5, ws[1] - 1.5, 3, 3);
+    }
+
+    // the Hearsay
+    var bs = toS(S.boat.x, S.boat.y);
+    ctx.save();
+    ctx.translate(bs[0], bs[1]); ctx.rotate(S.boat.ang);
+    ctx.fillStyle = "#E6E2D8";
+    ctx.beginPath(); ctx.moveTo(15, 0); ctx.lineTo(-9, -7); ctx.lineTo(-5, 0); ctx.lineTo(-9, 7);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = rgba(c, 0.95); ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(-2, 0); ctx.lineTo(-2, -13); ctx.lineTo(7, -3); ctx.closePath(); ctx.stroke();
+    ctx.restore();
+  }
+
+  var PT = [];
+  function seedParticles() {
+    PT.length = 0;
+    var n = Math.min(150, Math.round((W * H) / 12000));
+    for (var i = 0; i < n; i++) PT.push({ x: Math.random(), y: Math.random(), z: 0.35 + Math.random() * 0.9, s: Math.random() * 6.28 });
+  }
+
+  function drawWeather(kind, c) {
+    var i, p, px, py, sp = S.t * 0.001;
+    if (kind === "held") {
+      ctx.strokeStyle = rgba(c, 0.5); ctx.lineWidth = 1;
+      for (i = 0; i < PT.length; i += 2) {
+        p = PT[i]; px = ((p.x + Math.sin(p.s) * 0.01) % 1) * W; py = ((p.y + sp * 0.25 * p.z) % 1) * H;
+        ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + 1, py + 12 * p.z); ctx.stroke();
+      }
+    } else if (kind === "running") {
+      ctx.strokeStyle = rgba(c, 0.34); ctx.lineWidth = 1;
+      for (i = 0; i < PT.length; i += 3) {
+        p = PT[i]; px = ((p.x + sp * 0.18 * p.z) % 1) * W; py = ((p.y + sp * 0.3 * p.z) % 1) * H;
+        ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px - 8 * p.z, py + 11 * p.z); ctx.stroke();
+      }
+      var f = Math.sin(S.t * 0.004) * Math.sin(S.t * 0.011);
+      if (f > 0.88) { ctx.fillStyle = rgba(c, (f - 0.88) * 1.4); ctx.fillRect(0, 0, W, H); }
+    } else if (kind === "grieving") {
+      ctx.strokeStyle = rgba(c, 0.46); ctx.lineWidth = 1;
+      for (i = 0; i < PT.length; i++) {
+        p = PT[i]; px = p.x * W; py = ((p.y + sp * 0.6 * p.z) % 1) * H;
+        ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + 2, py + 16 * p.z); ctx.stroke();
+      }
+    } else if (kind === "dust") {
+      ctx.strokeStyle = rgba(c, 0.3); ctx.lineWidth = 1;
+      for (i = 0; i < PT.length; i += 2) {
+        p = PT[i]; px = ((p.x + sp * 0.45 * p.z) % 1) * W; py = (p.y + Math.sin(sp * 0.7 + p.s) * 0.02) * H;
+        ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px - 14 * p.z, py + 1); ctx.stroke();
+      }
+    } else if (kind === "snow") {
+      ctx.fillStyle = rgba(c, 0.5);
+      for (i = 0; i < PT.length; i += 2) {
+        p = PT[i];
+        px = ((p.x + Math.sin(sp * 0.4 + p.s) * 0.02 + 1) % 1) * W;
+        py = ((p.y - sp * 0.16 * p.z + 1) % 1) * H;
+        ctx.fillRect(px, py, 2 * p.z, 2 * p.z);
+      }
+    } else if (kind === "shore") {
+      ctx.fillStyle = rgba(c, 0.4);
+      for (i = 0; i < PT.length; i += 2) {
+        p = PT[i];
+        px = ((p.x + Math.sin(sp * 0.3 + p.s) * 0.03 + 1) % 1) * W;
+        py = ((p.y - sp * 0.09 * p.z + 1) % 1) * H;
+        ctx.fillRect(px, py, 1.8 * p.z, 1.8 * p.z);
+      }
+    } else {                                            // flat — settled. almost nothing.
+      ctx.fillStyle = rgba(c, 0.13);
+      for (i = 0; i < PT.length; i += 6) {
+        p = PT[i]; px = p.x * W; py = ((p.y + sp * 0.03) % 1) * H;
+        ctx.fillRect(px, py, 1.2, 1.2);
+      }
+    }
+  }
+
+  /* ============================================================
+     HUD + OVERLAYS  (textContent only — never markup from strings)
+     ============================================================ */
+  var elPlace = document.getElementById("place").querySelector("b"),
+      elDist = document.getElementById("dist"),
+      elMarks = document.getElementById("hold-marks"),
+      elPrompt = document.getElementById("prompt");
+
+  function updateHud(place) {
+    elPlace.textContent = place.id;
+    var d = Math.max(0, Math.round((S.boat.y - SHORE_Y) / 10));
+    elDist.textContent = "SHORE — " + String(d).padStart(4, "0");
+    if (S.mode === "sail" && S.nearIsle) {
+      elPrompt.textContent = "E — listen to " + S.nearIsle.id;
+      elPrompt.classList.add("on");
+    } else elPrompt.classList.remove("on");
+  }
+
+  function buildMarks() {
+    while (elMarks.firstChild) elMarks.removeChild(elMarks.firstChild);
+    PLACES.slice(0, 6).forEach(function (p) {
+      var m = document.createElement("span");
+      m.className = "mark" + (S.spent.indexOf(p.id) >= 0 ? " spent" : "");
+      m.title = p.name;
+      elMarks.appendChild(m);
+    });
+  }
+
+  function show(id, on) { document.getElementById(id).classList.toggle("on", on); }
+
+  /* ---- listening ---- */
+  var tellWho = document.getElementById("tell-who"),
+      tellSaid = document.getElementById("tell-said"),
+      tellAfter = document.getElementById("tell-after");
+
+  function openTell(p) {
+    S.mode = "tell";
+    tellWho.textContent = p.who;
+    while (tellSaid.firstChild) tellSaid.removeChild(tellSaid.firstChild);
+    tellSaid.classList.remove("on"); tellAfter.classList.remove("on");
+    p.said.split(/(\s+)/).forEach(function (word, i) {
+      if (/^\s+$/.test(word)) { tellSaid.appendChild(document.createTextNode(" ")); return; }
+      var sp = document.createElement("span");
+      sp.textContent = word;
+      sp.style.transitionDelay = (i * 0.045) + "s";
+      tellSaid.appendChild(sp);
+    });
+    show("veil-tell", true);
+    audioChime();
+    requestAnimationFrame(function () { tellSaid.classList.add("on"); });
+    setTimeout(function () { tellAfter.classList.add("on"); }, 2600);
+  }
+  function closeTell() { show("veil-tell", false); S.mode = "sail"; }
+  document.getElementById("veil-tell").addEventListener("pointerdown", closeTell);
+
+  /* ---- the gate ---- */
+  var choices = document.getElementById("choices"),
+      gateSub = document.getElementById("gate-sub");
+
+  function openGate(i) {
+    S.mode = "gate"; S.gateIdx = i;
+    gateSub.textContent = "Ceaseless " + (i + 1) + " of 5 · " + S.held.length + " left in the hold";
+    while (choices.firstChild) choices.removeChild(choices.firstChild);
+    S.held.forEach(function (id, n) {
+      var p = placeById(id);
+      var b = document.createElement("button");
+      b.className = "choice"; b.type = "button";
+      var k = document.createElement("span"); k.className = "k"; k.textContent = String(n + 1);
+      var nm = document.createElement("span"); nm.className = "n";
+      nm.textContent = p.name;
+      var em = document.createElement("em"); em.textContent = "“" + p.said + "”";
+      nm.appendChild(em);
+      var pl = document.createElement("span"); pl.className = "p"; pl.textContent = p.id;
+      b.appendChild(k); b.appendChild(nm); b.appendChild(pl);
+      b.addEventListener("click", function () { chooseSpend(id); });
+      choices.appendChild(b);
+    });
+
+    // You are allowed to hesitate. Sail back, hear it one more time, then decide.
+    var back = document.createElement("button");
+    back.className = "choice back"; back.type = "button";
+    var bk = document.createElement("span"); bk.className = "k"; bk.textContent = "↵";
+    var bn = document.createElement("span"); bn.className = "n";
+    bn.textContent = "Come about";
+    var bem = document.createElement("em");
+    bem.textContent = "Sail back and listen to one of them again before you choose.";
+    bn.appendChild(bem);
+    back.appendChild(bk); back.appendChild(bn);
+    back.addEventListener("click", turnBack);
+    choices.appendChild(back);
+
+    show("veil-gate", true);
+  }
+
+  function turnBack() {
+    if (S.mode !== "gate") return;
+    S.backedOff = S.gateIdx;
+    show("veil-gate", false);
+    S.mode = "sail";
+    S.boat.vy = 1.6;                 // the sea puts you back where you came from
+    S.boat.ang = Math.PI / 2;
+  }
+
+  function chooseSpend(id) {
+    if (S.mode !== "gate") return;
+    var idx = S.held.indexOf(id);
+    if (idx < 0) return;
+    S.held.splice(idx, 1);
+    S.spent.push(id);
+    GATES[S.gateIdx].open = true;
+    audioMute(id);                 // the world gets quieter. permanently.
+    audioSpend();
+    buildMarks();
+    show("veil-gate", false);
+    S.mode = "sail";
+    S.boat.vy = -1.1;              // the wall lets go
+  }
+
+  /* ---- ending ---- */
+  function openEnd() {
+    S.mode = "end";
+    var kept = placeById(S.held[0]);
+    document.getElementById("end-who").textContent = kept ? kept.who : "";
+    document.getElementById("end-kept").textContent = kept ? "“" + kept.said + "”" : "";
+    document.getElementById("end-note").textContent =
+      "You reached the far shore carrying one story. It is the only one that is still true anywhere.";
+    var lost = document.getElementById("end-lost");
+    while (lost.firstChild) lost.removeChild(lost.firstChild);
+    var head = document.createElement("div");
+    head.textContent = "Spoken into the water, and gone:";
+    lost.appendChild(head);
+    S.spent.forEach(function (id) {
+      var p = placeById(id);
+      var row = document.createElement("div");
+      var s = document.createElement("s"); s.textContent = p.name + " · " + p.id;
+      row.appendChild(s);
+      lost.appendChild(row);
+    });
+    show("veil-end", true);
+    if (A.on) A.master.gain.setTargetAtTime(0.20, A.ctx.currentTime, 1.2);
+  }
+
+  document.getElementById("again").addEventListener("click", function () {
+    S.boat = { x: START.x, y: START.y, vx: 0, vy: 0, ang: -Math.PI / 2 };
+    S.cam = { x: START.x, y: START.y };
+    S.held = PLACES.slice(0, 6).map(function (p) { return p.id; });
+    S.spent = []; S.wake = []; S.gateIdx = -1;
+    GATES.forEach(function (g) { g.open = false; });
+    if (A.on) {
+      Object.keys(A.voices).forEach(function (k) { A.voices[k].alive = true; });
+      A.master.gain.setTargetAtTime(0.32, A.ctx.currentTime, 1.0);
+    }
+    buildMarks();
+    show("veil-end", false);
+    S.mode = "sail";
+  });
+
+  /* ---- title ---- */
+  document.getElementById("begin").addEventListener("click", function () {
+    audioInit();
+    if (A.ctx && A.ctx.state === "suspended") A.ctx.resume();
+    show("veil-title", false);
+    S.mode = "sail";
+  });
+
+  /* ============================================================
+     LOOP
+     ============================================================ */
+  function size() {
+    DPR = Math.min(window.devicePixelRatio || 1, 1.5);
+    W = window.innerWidth; H = window.innerHeight;
+    cv.width = Math.floor(W * DPR); cv.height = Math.floor(H * DPR);
+    cv.style.width = W + "px"; cv.style.height = H + "px";
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    seedParticles();
+  }
+  window.addEventListener("resize", size, { passive: true });
+
+  var last = 0;
+  function frame(now) {
+    if (!last) last = now;
+    var dt = Math.min((now - last) / 16.667, 3);      // in 60fps units, clamped
+    last = now; S.t = now;
+    if (S.mode === "sail") step(dt);
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  size();
+  buildMarks();
+  requestAnimationFrame(frame);
+
+  // exposed only so the automated playtest can drive a full run
+  S.audio = A;
+  window.__wake = S;
+})();
+</script>
